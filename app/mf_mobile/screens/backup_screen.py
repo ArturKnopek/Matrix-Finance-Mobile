@@ -77,7 +77,7 @@ async def pick_and_restore(app: Any) -> None:
 
 
 def build(app: Any) -> List[ft.Control]:
-    p, store, od = app.p, app.store, app.onedrive
+    p, store, files = app.p, app.store, app.files
     out: List[ft.Control] = []
 
     age = store.backup_age_days()
@@ -91,7 +91,7 @@ def build(app: Any) -> List[ft.Control]:
                     + (" · są nowe zmiany" if needed and store.backup_at else ""), 14, p.text, expand=True)]),
     ]
     if needed and (age is None or age >= 7):
-        status.append(txt("Zrób kopię — jeśli telefon zginie albo dane przeglądarki zostaną wyczyszczone, kopia jest "
+        status.append(txt("Zrób kopię — jeśli telefon zginie albo dane aplikacji zostaną wyczyszczone, kopia jest "
                           "jedynym sposobem odzyskania danych.", 12, p.warning))
     out.append(card(p, ft.Column(status, spacing=10), highlight=True))
 
@@ -134,32 +134,30 @@ def build(app: Any) -> List[ft.Control]:
     async def restore_file(e: Any) -> None:
         await pick_and_restore(app)
 
-    def restore_onedrive(e: Any) -> None:
-        def work() -> None:
-            try:
-                raw = od.download_backup()
-            except Exception as err:
-                app.toast(str(err), error=True)
-                return
-            restore_dialog(app, raw, f"{od.location()} › {BACKUP_NAME}")
+    async def restore_remembered(e: Any) -> None:
+        from mf_mobile.saved_files import BACKUP, FilesError
 
-        app.toast("Pobieram kopię z OneDrive…")
-        app.page.run_thread(work)
+        try:
+            raw = await files.restore_bytes()
+        except FilesError as err:
+            app.toast(str(err), error=True)
+            return
+        restore_dialog(app, raw, files.label(BACKUP))
 
     out.append(password)
     if not app.web:
-        from mf_mobile.screens.sync_screen import onedrive_section
+        from mf_mobile.saved_files import BACKUP
+        from mf_mobile.screens.files_ui import files_section
 
-        out += onedrive_section(app, password_ok)
-        if od.connected:
-            out.append(secondary_button(p, "Przywróć kopię z OneDrive", restore_onedrive,
-                                        ft.Icons.CLOUD_DOWNLOAD_OUTLINED))
+        out += files_section(app, password_ok)
+        if files.available and files.remembered(BACKUP):
+            out.append(secondary_button(p, "Przywróć dane z tej kopii", restore_remembered, ft.Icons.RESTORE))
+    automatic = not app.web and files.configured
 
-    out.append(section(p, "Kopia w pliku"))
-    out.append(primary_button(p, "Zapisz kopię (Udostępnij › Pliki / OneDrive)", share_backup,
-                              ft.Icons.IOS_SHARE if app.web else ft.Icons.SHARE)
-               if app.web or not od.connected else
-               secondary_button(p, "Zapisz kopię (Udostępnij)", share_backup, ft.Icons.SHARE))
+    out.append(section(p, "Kopia w pliku (ręcznie)"))
+    out.append(secondary_button(p, "Zapisz kopię (Udostępnij)", share_backup, ft.Icons.SHARE) if automatic else
+               primary_button(p, "Zapisz kopię (Udostępnij › Pliki / OneDrive)", share_backup,
+                              ft.Icons.IOS_SHARE if app.web else ft.Icons.SHARE))
     out.append(ft.Row([ft.TextButton(content="Zapisz kopię w wybranym miejscu…", on_click=save_backup_file,
                                      style=ft.ButtonStyle(color=p.muted))], alignment=ft.MainAxisAlignment.END))
     out.append(secondary_button(p, "Przywróć z pliku (.mfx)", restore_file, ft.Icons.RESTORE))
@@ -170,7 +168,7 @@ def build(app: Any) -> List[ft.Control]:
         "Zlecenia, raty i lokaty telefon księguje sam (przy uruchomieniu).",
         ("„Zapisz kopię” › Zachowaj w Plikach › OneDrive (albo iCloud). Rób to co jakiś czas — aplikacja przypomni."
          if app.web else
-         "Połącz OneDrive — kopia zapisze się sama po każdej zmianie. Bez OneDrive: „Zapisz kopię” › Udostępnij."),
+         "Wybierz raz miejsce kopii (np. OneDrive › MatrixFinance) — potem kopia zapisuje się sama po każdej zmianie."),
         "Nowy telefon / po wyczyszczeniu danych: „Przywróć z pliku” › wybierz MatrixFinance-kopia.mfx › hasło.",
         "Chcesz kiedyś użyć programu na komputerze? Matrix Finance (PC) › Ustawienia › Import danych › ten plik .mfx "
         "i to samo hasło. W drugą stronę: na komputerze Eksport danych (.mfx), tu „Przywróć z pliku”.",

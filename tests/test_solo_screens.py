@@ -233,9 +233,13 @@ def test_backup_screen_and_restore_dialog(app):
     _click(dialog, "Przywróć")
     assert store.is_solo and any(t["shop"] == "Biedronka" for t in store.transactions())
     assert any("Przywrócono kopię" in m for m, _ in app.toasts)
-    store.set_setting("local_od_refresh", "token")
-    store.set_setting("local_od_account", "Jan")
-    assert backup_screen.build(app)  # z połączonym OneDrive: kopia automatyczna
+    from fake_saf import FakeSaf
+    from mf_mobile.saved_files import SavedFiles
+
+    app.files = SavedFiles(store, FakeSaf())
+    store.set_setting("local_files_backup_uri", FakeSaf.uri_for("MatrixFinance-kopia.mfx"))
+    store.set_setting("local_files_backup_name", "MatrixFinance-kopia.mfx")
+    assert backup_screen.build(app)  # z zapamiętanym miejscem kopii
 
 
 def test_welcome_solo_start(app):

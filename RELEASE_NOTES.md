@@ -1,5 +1,12 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.5:** **OneDrive bez wybierania plików — bez Azure i bez logowania.** Na Androidzie miejsce wybierasz
+**raz** w systemowym oknie (np. OneDrive › MatrixFinance), a aplikacja zapamiętuje plik i **sama go nadpisuje po każdej
+zmianie** (kilka zmian = jeden zapis); widać „Obecna lokalizacja: OneDrive › …”. Bez komputera: kopia
+`MatrixFinance-kopia.mfx`; z komputerem: plik zmian telefonu + dane z komputera (wczytywane przy uruchomieniu — wymagany
+program na komputer 2.3.1). Usunięto połączenie przez Microsoft / Azure (Client ID). Jeśli zapis nie dociera do OneDrive:
+w aplikacji OneDrive ustaw folder MatrixFinance „Zawsze zachowuj na tym urządzeniu”.
+
 **Nowe w 1.4:**
 * **Analiza i doradca** (Pulpit › „Analiza i doradca”): tempo wydatków i prognoza do końca miesiąca, trend 6 miesięcy
   (przychody / wydatki / ile odłożono), wydatki wg kopert, gdzie wydajesz najwięcej, wskazówki doradcy.
@@ -27,8 +34,7 @@ iPhonie — Udostępnij › Zachowaj w Plikach. Kopię wczytasz na nowym telefon
 
 **Nowe w 1.2:** OneDrive **bez wybierania plików** — połączenie z kontem Microsoft raz, zapamiętana lokalizacja
 („Obecna lokalizacja: OneDrive › MatrixFinance”), zapis zawsze do tego samego pliku, synchronizacja automatyczna
-(przy uruchomieniu i po każdej zmianie) albo przyciskiem. Wymaga jednorazowo identyfikatora aplikacji (Client ID) —
-instrukcja w README i w aplikacji. **iPhone:** wersja przeglądarkowa — Safari → https://arturknopek.github.io/Matrix-Finance-Mobile/
+(przy uruchomieniu i po każdej zmianie) albo przyciskiem (od 1.5 — bez Client ID, przez zapamiętane pliki). **iPhone:** wersja przeglądarkowa — Safari → https://arturknopek.github.io/Matrix-Finance-Mobile/
 → Udostępnij → „Do ekranu początkowego”.
 
 **Nowe w 1.1:** wysyłanie zmian **prosto do OneDrive** (okno „Udostępnij” → OneDrive → folder MatrixFinance — plik
@@ -46,13 +52,10 @@ Android zapyta o zgodę na instalację z tego źródła (np. z przeglądarki lub
 * motywy kolorów jak w programie na komputerze, dane przykładowe do wypróbowania.
 
 **Synchronizacja z komputerem (OneDrive)**
-1. Na komputerze (Matrix Finance 2.3.0): Ustawienia → Synchronizacja z telefonem → folder w OneDrive + hasło.
-2. Na telefonie: Synchronizacja → wpisz to samo hasło.
-3. **Zalecane — bez wybierania plików:** wklej identyfikator aplikacji (Client ID, instrukcja w aplikacji) →
-   „Połącz z OneDrive” → zaloguj się kodem. Od teraz telefon pamięta lokalizację (widać ją jako
-   „Obecna lokalizacja: OneDrive › MatrixFinance”), sam pobiera dane z komputera i zapisuje swoje zmiany —
-   przy uruchomieniu, po każdej zmianie albo przyciskiem „Synchronizuj teraz”.
-4. **Ręcznie (bez Client ID):** „Pobierz dane z OneDrive” → OneDrive → MatrixFinance → `MatrixFinance.mfsync`;
-   po zmianach „Wyślij zmiany do OneDrive” → „Udostępnij” → OneDrive → folder MatrixFinance → Prześlij.
+1. Na komputerze (Matrix Finance 2.3.1): Ustawienia → Synchronizacja z telefonem → folder w OneDrive + hasło.
+2. Na telefonie: aplikacja OneDrive zalogowana na to samo konto; w Synchronizacji to samo hasło.
+3. **Android — automatycznie:** „Wybierz plik z komputera (raz)” → OneDrive → MatrixFinance → `MatrixFinance.mfsync`
+   i „Wybierz miejsce pliku zmian (raz)” → ten sam folder. Potem telefon sam wczytuje dane i zapisuje zmiany.
+4. **Ręcznie / iPhone:** „Pobierz dane z OneDrive” (wybierz plik) i „Wyślij zmiany do OneDrive” (Udostępnij → OneDrive).
 
 Pliki synchronizacji są szyfrowane (AES) hasłem synchronizacji. Zalecany Android 9 lub nowszy.

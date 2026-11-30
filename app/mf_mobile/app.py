@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-import threading
+import asyncio
 import traceback
 from typing import Any, Callable, List, Optional
 
@@ -24,7 +24,7 @@ TABS = [
     ("Cele", ft.Icons.SAVINGS_OUTLINED, ft.Icons.SAVINGS),
 ]
 MONTH_TABS = {0, 1, 2}  # ekrany zależne od miesiąca
-BACKUP_DELAY = 15  # s — kopia w OneDrive po serii zmian (bez komputera)
+BACKUP_DELAY = 15  # s — zapis do zapamiętanych plików po serii zmian (kilka zmian = jeden zapis)
 LOCK_AFTER = 60  # s poza aplikacją, po których wymagany jest PIN
 
 
@@ -36,18 +36,19 @@ class MobileApp:
         self.tab = 0
         self.subpage: Optional[str] = None  # "sync" | "settings" | "recurring" | "welcome"
         self.view_state: dict = {}  # filtry ekranów (np. wyszukiwanie transakcji)
-        self.picker = ft.FilePicker()  # usługa systemowego wyboru plików (OneDrive przez dostawcę dokumentów)
-        self.share = ft.Share()  # systemowe „Udostępnij” — wysyłka pliku zmian prosto do aplikacji OneDrive
+        self.picker = ft.FilePicker()  # jednorazowy wybór / zapis pliku (ręcznie)
+        self.share = ft.Share()  # systemowe „Udostępnij” — ręczna wysyłka pliku (np. do OneDrive)
         self.clipboard = ft.Clipboard()
         self.urls = ft.UrlLauncher()
         from mf_mobile.config import is_web
-        from mf_mobile.onedrive import OneDrive
+        from mf_mobile.saved_files import SavedFiles
 
         self.web = is_web()
-        self.onedrive = OneDrive(self.store)
-        self._sync_lock = threading.Lock()
-        self.sync_status = ""  # komunikat ostatniej automatycznej synchronizacji
+        self.files = SavedFiles(self.store, self._new_saf())
+        self._sync_lock = asyncio.Lock()
+        self.sync_status = ""  # komunikat ostatniego automatycznego zapisu / odczytu
         self._backup_scheduled = False
+        self._files_warned = False
         self.locked = self.store.has_pin  # blokada PIN-em przy starcie
         self._hidden_at: Optional[float] = None
         self._due_checked = None  # dzień ostatniego księgowania zaległych płatności (bez komputera)
@@ -71,7 +72,7 @@ class MobileApp:
         self.apply_theme(self.store.theme, render=False)
         page.add(self.root)
         page.on_app_lifecycle_state_change = self._on_lifecycle
-        if not self.store.has_data and not self.onedrive.connected:
+        if not self.store.has_data:
             self.subpage = "welcome"
         self.render()
         if self.can_auto_sync():
@@ -352,39 +353,50 @@ class MobileApp:
         if success:
             self.toast(success)
         self.render()
-        if self.can_auto_sync():  # zmiana od razu trafia do OneDrive (zapamiętany folder)
+        if self.can_auto_sync():  # zmiana trafia sama do zapamiętanego pliku (np. w OneDrive)
             self.background_sync(upload_only=True, quiet=True)
         return True
 
-    # ================================================================ OneDrive w tle
+    # ================================================================ zapamiętane pliki (Android) w tle
+
+    def _new_saf(self) -> Any:
+        """Rozszerzenie „zapamiętane pliki” — tylko w aplikacji na Androida (brak na iPhonie i w testach)."""
+        if self.web or getattr(self.page, "platform", None) not in (ft.PagePlatform.ANDROID,
+                                                                     ft.PagePlatform.ANDROID_TV):
+            return None
+        try:
+            from flet_saf import Saf
+        except ImportError:
+            log.warning("Brak rozszerzenia flet-saf — zapamiętane pliki niedostępne")
+            return None
+        return Saf()
 
     def can_auto_sync(self) -> bool:
-        od = self.onedrive
-        return (not self.web and od.connected and od.auto and bool(self.store.password)
-                and not self.store.is_demo)
+        st = self.store
+        return (not self.web and self.files.configured and self.files.auto and not st.is_demo
+                and len(st.password or "") >= 6)
 
     def background_sync(self, upload_only: bool = False, quiet: bool = False, force: bool = False) -> None:
-        """Synchronizacja z zapamiętanym folderem OneDrive w osobnym wątku (bez blokowania ekranu).
+        """Zapis / odczyt zapamiętanych plików w tle (bez blokowania ekranu).
 
-        Bez komputera: zapis kopii zapasowej; po zwykłej zmianie z opóźnieniem (kilka zmian = jedna kopia)."""
-        solo = self.store.is_solo
-        if solo and quiet and upload_only:
+        Po zwykłej zmianie danych (quiet + upload_only) — z opóźnieniem: kilka zmian = jeden zapis."""
+        delayed = quiet and upload_only and not force
+        if delayed:
             if self._backup_scheduled:
                 return
             self._backup_scheduled = True
+        self.page.run_task(self._sync_task, upload_only, quiet, force, delayed)
 
-        def work() -> None:
-            if solo and quiet and upload_only:
-                import time
+    async def _sync_task(self, upload_only: bool, quiet: bool, force: bool, delayed: bool) -> None:
+        from mf_mobile.saved_files import FilesError
 
-                time.sleep(BACKUP_DELAY)
-                self._backup_scheduled = False
-            if not self._sync_lock.acquire(blocking=False):
-                return
+        if delayed:
+            await asyncio.sleep(BACKUP_DELAY)
+            self._backup_scheduled = False
+        async with self._sync_lock:
             try:
-                report = self.onedrive.backup_now(force=True) if solo and force else \
-                    self.onedrive.sync_now(upload_only=upload_only)
-                self.sync_status = "OneDrive: " + report.text()
+                report = await self.files.sync(upload_only=upload_only, force=force)
+                self.sync_status = report.text().capitalize()
                 if not quiet or report.downloaded or report.rejected:
                     self.render()
                     if report.rejected:
@@ -392,15 +404,17 @@ class MobileApp:
                                    error=True)
                     elif not quiet:
                         self.toast(self.sync_status)
-            except Exception as e:  # brak sieci itp. — zmiany czekają, spróbujemy przy następnej okazji
-                self.sync_status = f"OneDrive: {e}"
-                if not quiet:
-                    self.render()
+            except FilesError as e:  # np. plik przeniesiony — użytkownik musi wskazać go ponownie
+                self.sync_status = f"Błąd zapisu: {e}"
+                self.render()
+                if not quiet or not self._files_warned:
+                    self._files_warned = True
                     self.toast(str(e), error=True)
-            finally:
-                self._sync_lock.release()
-
-        self.page.run_thread(work)
+            except Exception as e:  # pragma: no cover - nieoczekiwany błąd
+                log.exception("Błąd zapamiętanych plików")
+                self.sync_status = f"Błąd: {e}"
+                if not quiet:
+                    self.toast(str(e), error=True)
 
 
 async def main(page: ft.Page) -> None:

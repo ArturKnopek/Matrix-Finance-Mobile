@@ -5,9 +5,8 @@ from datetime import date, timedelta
 
 import pytest
 
-from mf_mobile import onedrive
 from mf_mobile.store import BACKUP_NAME, Store
-from src.finance import accounts, data_io, ledger, storage, sync
+from src.finance import data_io, ledger, sync
 
 PASSWORD = "haslo-kopii"
 
@@ -146,26 +145,8 @@ def test_switching_modes(solo):
     assert s.is_demo and not s.is_solo and s.can_manage
 
 
-def test_fresh_start_keeps_onedrive_connection(solo):
-    solo.set_setting(onedrive.SET_REFRESH, "refresh-ok")
-    solo.set_setting(onedrive.SET_ACCOUNT, "Jan")
+def test_fresh_start_keeps_remembered_backup_place(solo):
+    solo.set_setting("local_files_backup_uri", "content://onedrive/kopia")
+    solo.set_setting("local_files_backup_name", "MatrixFinance-kopia.mfx")
     solo.start_solo(fresh=True)
-    assert solo.setting(onedrive.SET_REFRESH) == "refresh-ok"
-
-
-def test_onedrive_backup(solo):
-    from test_onedrive import FakeMicrosoft, _connect
-
-    fake = FakeMicrosoft()
-    od = _connect(solo, fake)
-    report = od.sync_now()  # bez komputera: zapis kopii zamiast synchronizacji
-    assert report.backup == "saved" and f"MatrixFinance/{BACKUP_NAME}" in fake.files
-    assert od.sync_now().backup == "unchanged"  # bez zmian — bez wysyłania
-    solo.add_transaction("Wydatek", 12, "Jedzenie", "Karta", "Piekarnia")
-    assert od.sync_now().backup == "saved"
-    raw = od.download_backup()
-    solo.reset_all()
-    solo.restore_backup(raw, PASSWORD)
-    assert any(t["shop"] == "Piekarnia" for t in ledger.fetch_transactions())
-    assert not any(k.endswith(".mfops") for k in fake.files)  # żadnych plików dla komputera
-    assert accounts.get_account("Karta") is not None and storage.get_active_user_db()
+    assert solo.setting("local_files_backup_uri") == "content://onedrive/kopia"

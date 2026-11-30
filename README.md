@@ -22,7 +22,7 @@ Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, takż
 5. **Cele:** przycisk + na zakładce Cele; dotknij cel › *Edytuj lub usuń*.
 6. Zlecenia, raty i lokaty po terminie aplikacja **księguje sama** przy uruchomieniu (także zaległe).
 7. **Kopia zapasowa** (ikona chmurki u góry): hasło (min. 6 znaków) i
-   * Android + OneDrive (połączenie jak niżej): kopia **`MatrixFinance-kopia.mfx` zapisuje się sama** po zmianach w zapamiętanym folderze,
+   * Android: wybierz raz miejsce kopii (np. OneDrive › MatrixFinance) — **`MatrixFinance-kopia.mfx` zapisuje się sama** po zmianach,
    * iPhone / bez OneDrive: *Zapisz kopię* › Udostępnij › **Zachowaj w Plikach** › OneDrive / iCloud. Aplikacja przypomni, gdy kopia ma ponad 7 dni.
 8. **Nowy telefon:** *Przywróć kopię zapasową (.mfx)* na ekranie powitalnym.
 9. **Przeniesienie na komputer:** Matrix Finance (PC) › Ustawienia › **Import danych** › plik `.mfx` + hasło. W drugą stronę: na komputerze *Eksport danych* (.mfx), na telefonie *Przywróć z pliku*.
@@ -49,22 +49,16 @@ Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, takż
 
 Motywy kolorów jak na komputerze (Matrix, Bursztyn, Cyber, Fiolet, Karmazyn, Mono) i dane przykładowe do wypróbowania.
 
-## OneDrive bez wybierania plików (Android, zalecane)
+## Automatycznie w OneDrive — miejsce wybierasz raz (Android)
 
-Aplikacja łączy się z Twoim OneDrive **raz** i **zapamiętuje lokalizację** — w *Synchronizacji* widać: **„Obecna lokalizacja: OneDrive › MatrixFinance”**. Potem:
-* zmiany z telefonu zapisują się **zawsze do tego samego pliku** `telefon-XXXXXX.mfops` (zastępowany, bez kopii),
-* dane z komputera pobierają się z `MatrixFinance.mfsync` w tym samym folderze,
-* **automatycznie** przy uruchomieniu i po każdej zmianie (można wyłączyć) albo przyciskiem *Synchronizuj teraz*,
-* folder można zmienić (*Folder w OneDrive → Zapamiętaj*), np. na `Finanse/Matrix` — ustaw ten sam na komputerze.
+Bez logowania do Microsoft i bez żadnej rejestracji: zapisuje **aplikacja OneDrive na telefonie** (systemowe okno plików).
+1. Zainstaluj aplikację **OneDrive** i zaloguj się.
+2. **Bez komputera:** *Kopia zapasowa* (ikona chmurki) → hasło → **„Wybierz miejsce kopii (raz)”** → menu (trzy kreski) → **OneDrive** → folder **MatrixFinance** → *Zapisz*.
+   **Z komputerem:** *Synchronizacja* → hasło → **„Wybierz plik z komputera (raz)”** (`MatrixFinance.mfsync`) i **„Wybierz miejsce pliku zmian (raz)”** (folder MatrixFinance).
+3. Gotowe — aplikacja pokazuje **„Obecna lokalizacja: OneDrive › …”** i od tej pory **sama nadpisuje plik po każdej zmianie** (kilka zmian w krótkim czasie = jeden zapis), a dane z komputera wczytuje przy uruchomieniu. Można to wyłączyć przełącznikiem albo zapisać ręcznie przyciskiem.
 
-**Jednorazowo potrzebny jest „identyfikator aplikacji” (Client ID)** — Microsoft wymaga, by każda aplikacja łącząca się z OneDrive była zarejestrowana:
-1. Wejdź na **portal.azure.com** i zaloguj się kontem Microsoft (tym z OneDrive) → **Microsoft Entra ID** → **Rejestracje aplikacji** → **Nowa rejestracja**.
-2. Nazwa: `Matrix Finance`. Obsługiwane typy kont: **„Konta w dowolnym katalogu organizacyjnym i osobiste konta Microsoft”**. *Zarejestruj*.
-3. **Uwierzytelnianie** → *Zaawansowane ustawienia* → **„Zezwalaj na przepływy klientów publicznych” = Tak** → *Zapisz*.
-4. Skopiuj **„Identyfikator aplikacji (klienta)”** i wklej go w aplikacji: *Synchronizacja → Identyfikator aplikacji → Zapisz* (albo dopisz go do pliku `app/mf_mobile/onedrive_client_id.txt` — będzie wbudowany w kolejne wersje APK).
-5. *Połącz z OneDrive* → aplikacja pokaże **kod** → *Kopiuj kod i otwórz stronę* → wklej kod na microsoft.com/devicelogin i zaloguj się. Gotowe.
-
-Uprawnienia: dostęp do plików OneDrive (`Files.ReadWrite`) i odświeżanie logowania. Token logowania jest przechowywany tylko w prywatnych danych aplikacji na telefonie; *Rozłącz OneDrive* go usuwa. Pliki w OneDrive są dodatkowo zaszyfrowane hasłem synchronizacji.
+Gdyby zapis nie docierał do OneDrive: w aplikacji OneDrive przy folderze MatrixFinance wybierz **„Zawsze zachowuj na tym urządzeniu”** (offline). Jeśli plik zostanie przeniesiony lub usunięty, aplikacja pokaże błąd — wystarczy wskazać go ponownie (*Zmień plik / miejsce*).
+Z komputerem: wymagany program **Matrix Finance 2.3.1 lub nowszy** (zostawia plik zmian telefonu na miejscu i nadpisuje `MatrixFinance.mfsync` w miejscu, więc zapamiętane pliki pozostają ważne).
 
 ## iPhone — wersja przeglądarkowa (bez App Store)
 
@@ -113,9 +107,10 @@ APK buduje i testuje na emulatorze GitHub Actions (*Actions → Android (APK)*).
 app/main.py          punkt wejścia (Flet)
 app/mf_mobile/       interfejs: app (nawigacja), store (dane, tryby pracy, kopia), forms (okna operacji),
                      manage (zakładanie kont / kopert / celów / stałych płatności — tryb bez komputera),
-                     screens/ (ekrany), theme, ui, onedrive (połączenie z OneDrive),
+                     screens/ (ekrany), theme, ui, saved_files (zapamiętane pliki — Android),
                      web_storage (dane w przeglądarce — iPhone)
 app/src/             silnik — KOPIA z Matrix-Finance-TUI (nie edytuj tutaj: tools/update_engine.py)
+extensions/flet-saf/ rozszerzenie Androida: plik wybrany raz, zapis bez pytania (Python + Dart + Java)
 tests/               testy
 tools/               update_engine.py, web_preview.py, make_keystore.sh
 ```

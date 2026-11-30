@@ -560,8 +560,8 @@ class Store:
     def start_solo(self, fresh: bool) -> None:
         """Przejście na tryb „Bez komputera”. fresh=True: czysta baza (konta Karta i Gotówka, koperty)."""
         if fresh or self.is_demo:
-            with storage.open_user_db() as conn:  # połączenie z OneDrive zostaje
-                keep = [tuple(r) for r in conn.execute("SELECT key, value FROM settings WHERE key LIKE 'local_od_%'")]
+            with storage.open_user_db() as conn:  # zapamiętane pliki (np. miejsce kopii w OneDrive) zostają
+                keep = [tuple(r) for r in conn.execute("SELECT key, value FROM settings WHERE key LIKE 'local_files_%'")]
             self.reset_all()
             for key, value in keep:
                 self.set_setting(key, value)

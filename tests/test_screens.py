@@ -25,9 +25,9 @@ class StubApp:
         self.view_state: dict = {}
         self.page, self.picker = _Page(), None
         self.shown, self.toasts = [], []
-        from mf_mobile.onedrive import OneDrive
+        from mf_mobile.saved_files import SavedFiles
 
-        self.onedrive = OneDrive(store)
+        self.files = SavedFiles(store, None)
         self.web = False
         self.sync_status = ""
 
@@ -132,15 +132,13 @@ def test_loan_account_on_phone(demo_app):
 
 
 
-def test_sync_screen_onedrive_states(demo_app):
-    app, store = demo_app, demo_app.store
-    od = app.onedrive
-    assert sync_screen.build(app)  # brak Client ID — instrukcja
-    od.set_client_id("abc")
-    assert sync_screen.build(app)  # przycisk „Połącz”
-    store.set_setting("local_od_refresh", "token")
-    store.set_setting("local_od_account", "Jan")
-    controls = sync_screen.build(app)  # połączono: „Obecna lokalizacja”
-    assert controls
+def test_sync_screen_remembered_files(demo_app):
+    from fake_saf import FakeSaf
+    from mf_mobile.saved_files import SavedFiles
+
+    app = demo_app
+    assert sync_screen.build(app)  # bez rozszerzenia (iPhone / komputer) — tylko ręcznie
+    app.files = SavedFiles(app.store, FakeSaf())
+    assert sync_screen.build(app)  # Android: „Wybierz (raz)”
     app.web = True
     assert sync_screen.build(app)  # wersja przeglądarkowa (iPhone): tryb ręczny

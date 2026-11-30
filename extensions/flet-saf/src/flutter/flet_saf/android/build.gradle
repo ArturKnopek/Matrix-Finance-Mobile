@@ -1,0 +1,29 @@
+// Moduł Androida rozszerzenia flet_saf (Java — bez zależności od wersji Kotlina aplikacji).
+group = "pl.matrixfinance.flet_saf"
+version = "1.0"
+
+apply plugin: "com.android.library"
+
+def appCompileSdk = 35
+try {
+    def appAndroid = rootProject.project(":app").extensions.findByName("android")
+    if (appAndroid != null && appAndroid.compileSdk != null) {
+        appCompileSdk = appAndroid.compileSdk
+    }
+} catch (Exception ignored) {
+    // brak modułu :app (np. samodzielna kompilacja wtyczki)
+}
+
+android {
+    namespace = "pl.matrixfinance.flet_saf"
+    compileSdk = appCompileSdk
+
+    defaultConfig {
+        minSdk = 21
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
