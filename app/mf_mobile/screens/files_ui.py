@@ -12,37 +12,68 @@ from mf_mobile.ui import bold, card, primary_button, secondary_button, section, 
 from src.finance import sync
 
 TIPS = ("W oknie wyboru otwórz menu (trzy kreski albo „Przeglądaj”) › OneDrive › folder MatrixFinance. Gdyby zapis do "
-        "OneDrive nie docierał: w aplikacji OneDrive przy folderze MatrixFinance wybierz „Zawsze zachowuj na tym "
-        "urządzeniu” (tryb offline).")
+        "OneDrive nie docierał albo pliku nie dało się wskazać do zapisu: w aplikacji OneDrive przy folderze "
+        "MatrixFinance wybierz „Zawsze zachowuj na tym urządzeniu” (tryb offline).")
 
 
 def _row(app: Any, title: str, role: str, choose_label: str, password_ok: Callable[[], bool]) -> ft.Control:
-    """Jeden zapamiętany plik: obecna lokalizacja + status albo przycisk „Wybierz (raz)”."""
-    p, files = app.p, app.files
+    """Jeden zapamiętany plik: obecna lokalizacja + status albo kroki „utwórz / wskaż (raz)”."""
+    p, files, store = app.p, app.files, app.store
 
-    async def choose(e: Any) -> None:
+    def chooser(existing: bool) -> Callable:
+        async def choose(e: Any) -> None:
+            if not password_ok():
+                return
+            try:
+                ok = await files.choose(role, existing=existing)
+            except FilesError as err:
+                app.render()
+                app.toast(str(err), error=True)
+                return
+            except Exception as err:
+                app.toast(f"Nie udało się wybrać pliku: {err}", error=True)
+                return
+            if not ok:
+                app.toast("Anulowano — nic nie zapamiętano.")
+                return
+            app.render()
+            note = "" if files.persisted(role) else " Uwaga: ten dostawca nie pozwala zapamiętać pliku na stałe."
+            app.toast(f"Zapamiętano: {files.label(role)}.{note}" + (" Sprawdzam zapis…" if role != SNAPSHOT else ""))
+            app.background_sync(upload_only=role != SNAPSHOT, quiet=False, force=True)
+        return choose
+
+    async def create_in_onedrive(e: Any) -> None:
+        """Krok 1: utworzenie pliku w OneDrive przez „Udostępnij” (OneDrive nie ma okna „Zapisz jako” dla aplikacji)."""
+        from mf_mobile.files import deliver
+
         if not password_ok():
             return
         try:
-            ok = await files.choose(role)
-        except FilesError as err:
+            data = store.backup_bytes() if role == BACKUP else store.ops_file()[1]
+        except ValueError as err:
             app.toast(str(err), error=True)
             return
-        except Exception as err:
-            app.toast(f"Nie udało się wybrać pliku: {err}", error=True)
-            return
-        if not ok:
-            app.toast("Anulowano — nic nie zapamiętano.")
-            return
-        app.render()
-        note = "" if files.persisted(role) else " Uwaga: ten dostawca nie pozwala zapamiętać pliku na stałe."
-        app.toast(f"Zapamiętano: {files.label(role)}.{note}")
-        app.background_sync(upload_only=role != SNAPSHOT, quiet=False, force=True)
+        if await deliver(app, files.expected_name(role), data, title="Zapisz w OneDrive › MatrixFinance"):
+            app.toast("Gotowe. Teraz krok 2: „Wskaż plik w OneDrive (raz)” i wybierz ten plik.")
 
     if not files.remembered(role):
-        return card(p, ft.Column([bold(title, 14, p.text),
-                                  secondary_button(p, choose_label, choose, ft.Icons.FOLDER_OPEN_OUTLINED)],
-                                 spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
+        rows: List[ft.Control] = [bold(title, 14, p.text)]
+        if role == SNAPSHOT:
+            rows.append(secondary_button(p, choose_label, chooser(True), ft.Icons.FOLDER_OPEN_OUTLINED))
+        else:
+            name = files.expected_name(role)
+            rows += [
+                txt(f"OneDrive pozwala aplikacjom nadpisywać tylko istniejący plik, dlatego raz: 1) utwórz plik {name} "
+                    "w folderze MatrixFinance (pomiń, jeśli już tam jest), 2) wskaż go.", 12, p.muted),
+                secondary_button(p, "1. Utwórz plik w OneDrive (Udostępnij)", create_in_onedrive, ft.Icons.SHARE),
+                secondary_button(p, "2. Wskaż plik w OneDrive (raz)", chooser(True), ft.Icons.FOLDER_OPEN_OUTLINED),
+                ft.Row([ft.TextButton(content="Nowy plik w innym miejscu (pamięć telefonu, Dysk Google)…",
+                                      on_click=chooser(False), style=ft.ButtonStyle(color=p.muted))],
+                       alignment=ft.MainAxisAlignment.END, wrap=True),
+            ]
+        if files.error(role):
+            rows.append(txt(f"Błąd: {files.error(role)}", 12, p.negative))
+        return card(p, ft.Column(rows, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH))
     status: List[ft.Control] = [
         bold(title, 14, p.text),
         txt("Obecna lokalizacja:", 12, p.muted),
@@ -53,7 +84,9 @@ def _row(app: Any, title: str, role: str, choose_label: str, password_ok: Callab
     elif files.last_ok(role):
         status.append(txt(("Ostatni odczyt: " if role == SNAPSHOT else "Ostatni zapis: ")
                           + sync.format_stamp(files.last_ok(role)), 12, p.muted))
-    status.append(ft.Row([ft.TextButton(content="Zmień plik / miejsce", on_click=choose,
+    if files.warning(role):
+        status.append(txt(files.warning(role), 12, p.warning))
+    status.append(ft.Row([ft.TextButton(content="Wskaż inny plik", on_click=chooser(True),
                                         style=ft.ButtonStyle(color=p.accent)),
                           ft.TextButton(content="Nie używaj", style=ft.ButtonStyle(color=p.muted),
                                         on_click=lambda e: (files.forget(role), app.render()))],
@@ -77,12 +110,12 @@ def files_section(app: Any, password_ok: Callable[[], bool]) -> List[ft.Control]
         app.background_sync(upload_only=False, quiet=False, force=True)
 
     if solo:
-        out.append(txt(f"Wybierz raz, gdzie ma leżeć kopia ({BACKUP_NAME}), np. OneDrive › MatrixFinance. Potem "
-                       "aplikacja sama ją nadpisuje po każdej zmianie — bez pytania o miejsce.", 13, p.text))
+        out.append(txt(f"Raz wskaż plik kopii ({BACKUP_NAME}) w OneDrive › MatrixFinance. Potem aplikacja sama go "
+                       "nadpisuje po każdej zmianie — bez pytania o miejsce.", 13, p.text))
         out.append(_row(app, "Kopia zapasowa", BACKUP, "Wybierz miejsce kopii (raz)", password_ok))
     else:
-        out.append(txt("Wybierz raz oba pliki w OneDrive › MatrixFinance. Potem telefon sam wczytuje dane z komputera "
-                       "(przy uruchomieniu) i zapisuje swoje zmiany (po każdej zmianie).", 13, p.text))
+        out.append(txt("Raz wskaż oba pliki w OneDrive › MatrixFinance. Potem telefon sam wczytuje dane z komputera "
+                       "(przy uruchomieniu) i zapisuje swoje zmiany do pliku zmian (po każdej zmianie).", 13, p.text))
         out.append(_row(app, f"Dane z komputera ({sync.SNAPSHOT_FILE})", SNAPSHOT, "Wybierz plik z komputera (raz)",
                         password_ok))
         out.append(_row(app, f"Zmiany z telefonu ({sync.ops_file_name()})", OPS, "Wybierz miejsce pliku zmian (raz)",
@@ -97,5 +130,18 @@ def files_section(app: Any, password_ok: Callable[[], bool]) -> List[ft.Control]
             out.append(txt(app.sync_status, 12, p.warning if "błąd" in app.sync_status.lower() else p.muted))
         out.append(primary_button(p, "Zapisz kopię teraz" if solo else "Synchronizuj teraz", sync_click,
                                   ft.Icons.BACKUP_OUTLINED if solo else ft.Icons.SYNC))
+    if files.configured:
+        async def check(e: Any) -> None:
+            lines = await files.check()
+            app.show(ft.AlertDialog(
+                bgcolor=p.panel, title=bold("Stan plików w OneDrive", 17),
+                content=ft.Column([txt("• " + line, 13, p.text, selectable=True) for line in lines], tight=True,
+                                  spacing=8, scroll=ft.ScrollMode.AUTO),
+                actions=[ft.TextButton(content="OK", on_click=lambda ev: app.close())]))
+
+        out.append(ft.Row([ft.TextButton(content="Sprawdź pliki w OneDrive (diagnostyka)", on_click=check,
+                                         icon=ft.Icons.MEDICAL_INFORMATION_OUTLINED,
+                                         style=ft.ButtonStyle(color=p.muted))], alignment=ft.MainAxisAlignment.END,
+                          wrap=True))
     out.append(txt(TIPS, 12, p.muted))
     return out

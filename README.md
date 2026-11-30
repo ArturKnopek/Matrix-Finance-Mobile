@@ -22,7 +22,7 @@ Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, takż
 5. **Cele:** przycisk + na zakładce Cele; dotknij cel › *Edytuj lub usuń*.
 6. Zlecenia, raty i lokaty po terminie aplikacja **księguje sama** przy uruchomieniu (także zaległe).
 7. **Kopia zapasowa** (ikona chmurki u góry): hasło (min. 6 znaków) i
-   * Android: wybierz raz miejsce kopii (np. OneDrive › MatrixFinance) — **`MatrixFinance-kopia.mfx` zapisuje się sama** po zmianach,
+   * Android: raz wskaż plik kopii w OneDrive (jak wyżej) — **`MatrixFinance-kopia.mfx` zapisuje się sama** po zmianach,
    * iPhone / bez OneDrive: *Zapisz kopię* › Udostępnij › **Zachowaj w Plikach** › OneDrive / iCloud. Aplikacja przypomni, gdy kopia ma ponad 7 dni.
 8. **Nowy telefon:** *Przywróć kopię zapasową (.mfx)* na ekranie powitalnym.
 9. **Przeniesienie na komputer:** Matrix Finance (PC) › Ustawienia › **Import danych** › plik `.mfx` + hasło. W drugą stronę: na komputerze *Eksport danych* (.mfx), na telefonie *Przywróć z pliku*.
@@ -49,16 +49,20 @@ Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, takż
 
 Motywy kolorów jak na komputerze (Matrix, Bursztyn, Cyber, Fiolet, Karmazyn, Mono) i dane przykładowe do wypróbowania.
 
-## Automatycznie w OneDrive — miejsce wybierasz raz (Android)
+## Automatycznie w OneDrive — plik wskazujesz raz (Android)
 
-Bez logowania do Microsoft i bez żadnej rejestracji: zapisuje **aplikacja OneDrive na telefonie** (systemowe okno plików).
-1. Zainstaluj aplikację **OneDrive** i zaloguj się.
-2. **Bez komputera:** *Kopia zapasowa* (ikona chmurki) → hasło → **„Wybierz miejsce kopii (raz)”** → menu (trzy kreski) → **OneDrive** → folder **MatrixFinance** → *Zapisz*.
-   **Z komputerem:** *Synchronizacja* → hasło → **„Wybierz plik z komputera (raz)”** (`MatrixFinance.mfsync`) i **„Wybierz miejsce pliku zmian (raz)”** (folder MatrixFinance).
-3. Gotowe — aplikacja pokazuje **„Obecna lokalizacja: OneDrive › …”** i od tej pory **sama nadpisuje plik po każdej zmianie** (kilka zmian w krótkim czasie = jeden zapis), a dane z komputera wczytuje przy uruchomieniu. Można to wyłączyć przełącznikiem albo zapisać ręcznie przyciskiem.
+Bez logowania do Microsoft i bez rejestracji: zapisuje **aplikacja OneDrive na telefonie** (systemowe okno plików).
+OneDrive **nie pojawia się w oknie „Zapisz jako”**, ale pojawia się w oknie **„Otwórz”** — dlatego aplikacja zapisuje do
+**istniejącego pliku**, który wskazujesz raz:
 
-Gdyby zapis nie docierał do OneDrive: w aplikacji OneDrive przy folderze MatrixFinance wybierz **„Zawsze zachowuj na tym urządzeniu”** (offline). Jeśli plik zostanie przeniesiony lub usunięty, aplikacja pokaże błąd — wystarczy wskazać go ponownie (*Zmień plik / miejsce*).
-Z komputerem: wymagany program **Matrix Finance 2.3.1 lub nowszy** (zostawia plik zmian telefonu na miejscu i nadpisuje `MatrixFinance.mfsync` w miejscu, więc zapamiętane pliki pozostają ważne).
+1. Zainstaluj aplikację **OneDrive** i zaloguj się. W OneDrive przy folderze **MatrixFinance** wybierz **„Zawsze zachowuj na tym urządzeniu”** (offline) — wtedy zapis z innych aplikacji działa niezawodnie.
+2. **Z komputerem** (*Synchronizacja*, hasło jak na komputerze; program na komputer **2.3.1+**):
+   * **Dane z komputera** → *Wybierz plik z komputera (raz)* → menu (trzy kreski) → OneDrive → MatrixFinance → `MatrixFinance.mfsync`,
+   * **Zmiany z telefonu** → *1. Utwórz plik w OneDrive (Udostępnij)* → OneDrive → MatrixFinance → Prześlij (pomiń, jeśli plik `telefon-XXXXXX.mfops` już tam jest) → *2. Wskaż plik w OneDrive (raz)* → ten plik.
+3. **Bez komputera** (*Kopia zapasowa*): tak samo — *1. Utwórz plik w OneDrive* (`MatrixFinance-kopia.mfx`) → *2. Wskaż plik w OneDrive (raz)*.
+4. Gotowe — widać **„Obecna lokalizacja: OneDrive › …”**; aplikacja zaraz robi zapis próbny, a potem **sama nadpisuje plik po każdej zmianie** (kilka zmian = jeden zapis) i wczytuje dane z komputera przy uruchomieniu.
+
+Aplikacja nie pozwoli wskazać złego pliku (np. danych komputera zamiast pliku zmian). *Sprawdź pliki w OneDrive (diagnostyka)* pokazuje, kiedy plik zmienił się w chmurze, jego rozmiar, czy działa odczyt i zapis oraz ile zmian czeka na potwierdzenie komputera. Inne miejsce (pamięć telefonu, Dysk Google): *Nowy plik w innym miejscu…*.
 
 ## iPhone — wersja przeglądarkowa (bez App Store)
 

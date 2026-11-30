@@ -5,9 +5,9 @@ Test na emulatorze Androida (GitHub Actions): miejsce kopii wybierane RAZ, potem
 
 Steruje aplikacją przez drzewo dostępności (uiautomator — Flutter udostępnia teksty przycisków):
   1. „Zacznij — bez komputera” › Kopia zapasowa › hasło,
-  2. „Wybierz miejsce kopii (raz)” › systemowe okno „Zapisz” (Pobrane) › Zapisz,
-  3. sprawdza plik w /sdcard/Download (zapisany przez aplikację, niepusty),
-  4. „Zapisz kopię teraz” — drugi zapis BEZ okna wyboru (plik się zmienia),
+  2. „Nowy plik w innym miejscu” › okno „Zapisz jako” (Pobrane) › Zapisz — plik niepusty,
+  3. „Wskaż inny plik” › okno „Otwórz” › ten sam plik (jak z OneDrive: istniejący plik z prawem zapisu),
+  4. „Zapisz kopię teraz” — zapis BEZ okna wyboru (plik się zmienia),
   5. zmiana danych (budżet koperty) — kopia zapisuje się SAMA po chwili.
 """
 
@@ -154,7 +154,7 @@ def main() -> None:
     find(r"Pierwsze kroki")
     shot("pulpit")
     tap_text(r"^\s*Kopia zapasowa\s*$", wait=3)
-    find(r"Wybierz miejsce kopii")
+    find(r"Wskaż plik w OneDrive")
     shot("kopia_zapasowa")
 
     field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
@@ -164,7 +164,7 @@ def main() -> None:
     type_text("haslo1234")
     hide_keyboard()
 
-    tap_text(r"Wybierz miejsce kopii", wait=4)
+    tap_text(r"Nowy plik w innym miejscu", wait=4, scroll=True)
     shot("okno_systemowe")
     pkg = current_package()
     print("Okno wyboru:", pkg)
@@ -176,16 +176,31 @@ def main() -> None:
     tap(save, 4)
     shot("po_wyborze")
     find(r"Obecna lokalizacja", timeout=40)
-    size, first = wait_file(lambda st: st[0] > 100, 40, "Aplikacja nie zapisała kopii w wybranym pliku")
-    print(f"ZAPIS 1 (po wybraniu miejsca): {size} B ✓")
+    size, created = wait_file(lambda st: st[0] > 100, 40, "Aplikacja nie zapisała kopii w nowym pliku")
+    print(f"ZAPIS 1 (nowy plik w oknie „Zapisz jako”): {size} B ✓")
     shot("zapamietane")
+
+    # jak z OneDrive: wskazanie ISTNIEJĄCEGO pliku w oknie „Otwórz” z uprawnieniem zapisu
+    time.sleep(2)
+    tap_text(r"Wskaż inny plik", wait=4, scroll=True)
+    shot("okno_otworz")
+    try:
+        entry = find(r"^\s*MatrixFinance-kopia\.mfx\s*$", timeout=12)
+    except SystemExit:
+        tap_text(r"show roots|pokaż katalogi|pokaż źródła", wait=2)
+        tap_text(r"^\s*(downloads|pobrane)\s*$", wait=3)
+        entry = find(r"^\s*MatrixFinance-kopia\.mfx\s*$", timeout=20)
+    tap(entry, 4)
+    find(r"Obecna lokalizacja", timeout=40)
+    size_o, first = wait_file(lambda st: st[1] > created, 40, "Zapis do wskazanego istniejącego pliku nie zadziałał")
+    print(f"ZAPIS 2 (wskazany istniejący plik, jak w OneDrive): {size_o} B ✓")
 
     time.sleep(2)
     tap_text(r"Zapisz kopię teraz", wait=3, scroll=True)
     if current_package() not in ("", PKG) and "documentsui" in current_package():
-        raise SystemExit("Drugi zapis otworzył okno wyboru — miejsce nie zostało zapamiętane")
-    size2, second = wait_file(lambda st: st[1] > first, 30, "Drugi zapis (bez pytania) nie zmienił pliku")
-    print(f"ZAPIS 2 (bez pytania o miejsce): {size2} B ✓")
+        raise SystemExit("Kolejny zapis otworzył okno wyboru — plik nie został zapamiętany")
+    size2, second = wait_file(lambda st: st[1] > first, 30, "Zapis bez pytania nie zmienił pliku")
+    print(f"ZAPIS 3 (bez pytania o miejsce): {size2} B ✓")
 
     # zmiana danych -> kopia zapisuje się sama (po krótkiej chwili)
     back = min((n for n in nodes() if n.get("clickable") == "true" and n.get("package") == PKG),
@@ -205,7 +220,7 @@ def main() -> None:
     tap_text(r"^\s*Zapisz\s*$", wait=3, pick="lowest")
     shot("po_zmianie")
     size3, third = wait_file(lambda st: st[1] > second, 60, "Kopia nie zapisała się sama po zmianie danych")
-    print(f"ZAPIS 3 (sam, po zmianie danych): {size3} B ✓")
+    print(f"ZAPIS 4 (sam, po zmianie danych): {size3} B ✓")
     shot("koniec")
     print("TEST ZAPAMIĘTANEGO PLIKU: OK")
 

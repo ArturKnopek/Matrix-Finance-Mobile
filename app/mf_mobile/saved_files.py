@@ -122,38 +122,69 @@ class SavedFiles:
 
     # ------------------------------------------------------------------ wybór (raz)
 
-    async def choose(self, role: str) -> bool:
-        """Systemowe okno: utworzenie pliku (kopia, zmiany) albo wybór istniejącego (dane z komputera)."""
+    def expected_name(self, role: str) -> str:
+        from mf_mobile.store import BACKUP_NAME
+
+        return {BACKUP: BACKUP_NAME, OPS: sync.ops_file_name(), SNAPSHOT: sync.SNAPSHOT_FILE}[role]
+
+    def warning(self, role: str) -> str:
+        return self.store.setting(self._key(role, "warning"))
+
+    async def choose(self, role: str, existing: bool = True) -> bool:
+        """Systemowe okno wyboru pliku.
+
+        existing=True (domyślnie): wskazanie ISTNIEJĄCEGO pliku — działa z OneDrive (OneDrive nie pojawia się
+        w oknie „Zapisz jako”, ale pojawia się w oknie „Otwórz”); kopia i plik zmian dostają uprawnienie zapisu.
+        existing=False: nowy plik w oknie „Zapisz jako” (pamięć telefonu, Dysk Google…)."""
         if not self.available:
             raise FilesError("Zapamiętane pliki działają w aplikacji na Androida.")
-        if role == SNAPSHOT:
-            info = await self.saf.open_document([], write=False)
+        writable = role != SNAPSHOT
+        if role == SNAPSHOT or existing:
+            info = await self.saf.open_document([], write=writable)
         else:
-            from mf_mobile.store import BACKUP_NAME
-
-            name = BACKUP_NAME if role == BACKUP else sync.ops_file_name()
-            info = await self.saf.create_document(name, "application/octet-stream")
+            info = await self.saf.create_document(self.expected_name(role), "application/octet-stream")
         if not info:
             return False  # anulowano
+        name = info.get("name") or ""
+        suffix = {BACKUP: ".mfx", OPS: ".mfops", SNAPSHOT: ".mfsync"}[role]
+        if name and not name.lower().endswith(suffix):
+            await self._release(info.get("uri"))
+            what = {BACKUP: "kopii (MatrixFinance-kopia.mfx)", OPS: f"zmian telefonu ({sync.ops_file_name()})",
+                    SNAPSHOT: f"danych z komputera ({sync.SNAPSHOT_FILE})"}[role]
+            raise FilesError(f"Wybrano „{name}” — to nie jest plik {what}. Nic nie zapamiętano.")
+        if writable and existing and info.get("can_write") is False:
+            await self._release(info.get("uri"))
+            raise FilesError("Ten plik nie pozwala na zapis z innej aplikacji. W aplikacji OneDrive ustaw folder "
+                             "MatrixFinance „Zawsze zachowuj na tym urządzeniu” i wskaż plik ponownie.")
         old = self.uri(role)
         if old and old != info.get("uri"):
-            try:
-                await self.saf.release(old)
-            except Exception:
-                pass
+            await self._release(old)
         st = self.store
         st.set_setting(self._key(role, "uri"), info.get("uri") or "")
-        st.set_setting(self._key(role, "name"), info.get("name") or (sync.SNAPSHOT_FILE if role == SNAPSHOT else ""))
+        st.set_setting(self._key(role, "name"), name or self.expected_name(role))
         st.set_setting(self._key(role, "authority"), info.get("authority") or "")
         st.set_setting(self._key(role, "persisted"), "1" if info.get("persisted", True) else "0")
         st.set_setting(self._key(role, "error"), "")
         st.set_setting(self._key(role, "ok"), "")
+        warn = ""
+        if role == OPS and name and name != sync.ops_file_name():
+            warn = (f"Nazwa różni się od {sync.ops_file_name()} — komputer po przetworzeniu przeniesie ten plik "
+                    "do „przetworzone” i trzeba będzie wskazać go ponownie. Lepiej wskaż plik o dokładnie tej nazwie.")
+        st.set_setting(self._key(role, "warning"), warn)
         if role == SNAPSHOT:
             st.set_setting(SET_SNAPSHOT_DIGEST, "")
         return True
 
+    async def _release(self, uri: Any) -> None:
+        if not uri:
+            return
+        try:
+            await self.saf.release(uri)
+        except Exception:
+            pass
+
     def forget(self, role: str) -> None:
-        for what in ("uri", "name", "authority", "persisted", "error", "ok"):
+        for what in ("uri", "name", "authority", "persisted", "error", "ok", "warning"):
             self.store.set_setting(self._key(role, what), "")
 
     # ------------------------------------------------------------------ zapis / odczyt bez pytania
@@ -203,10 +234,11 @@ class SavedFiles:
             if not store.password:
                 raise FilesError("Ustaw hasło synchronizacji (to samo co na komputerze).")
             pending = store.pending()
-            if self.remembered(OPS) and pending:
+            if self.remembered(OPS) and (pending or force):  # force: zapis próbny zaraz po wskazaniu pliku
                 _, data = store.ops_file()
                 await self.write(OPS, data)
-                store.mark_sent()
+                if pending:
+                    store.mark_sent()
                 report.uploaded = len(pending)
             if not upload_only and self.remembered(SNAPSHOT):
                 raw = await self.read(SNAPSHOT)
@@ -224,6 +256,41 @@ class SavedFiles:
     async def restore_bytes(self) -> bytes:
         """Bez komputera: zawartość zapamiętanej kopii (do przywrócenia)."""
         return await self.read(BACKUP)
+
+    async def check(self) -> List[str]:
+        """Diagnostyka: co widzi telefon w zapamiętanych plikach (data zmiany, rozmiar, odczyt / zapis)."""
+        from datetime import datetime
+
+        out: List[str] = []
+        for role in self.roles_for_mode():
+            title = {BACKUP: "Kopia", OPS: "Plik zmian telefonu", SNAPSHOT: "Dane z komputera"}[role]
+            if not self.remembered(role):
+                out.append(f"{title}: nie wskazano pliku.")
+                continue
+            try:
+                info = await self.saf.info(self.uri(role))
+            except Exception as e:
+                out.append(f"{title} ({self.label(role)}): brak dostępu — {e}. Wskaż plik ponownie.")
+                continue
+            parts = [f"{title}: {self.label(role)}"]
+            if info.get("modified"):
+                stamp = datetime.fromtimestamp(int(info["modified"]) / 1000).strftime("%d.%m.%Y %H:%M")
+                parts.append(f"zmieniony w chmurze {stamp}")
+            if info.get("size") is not None:
+                parts.append(f"{int(info['size']) / 1024:.1f} KB")
+            rights = "odczyt ✓" if info.get("can_read", True) else "odczyt ✗"
+            if role != SNAPSHOT:
+                rights += ", zapis ✓" if info.get("can_write", True) else ", zapis ✗ (ustaw folder offline w OneDrive)"
+            parts.append(rights)
+            out.append(" · ".join(parts))
+        if not self.store.is_solo:
+            pending = len(self.store.pending())
+            out.append(f"Zmiany czekające na potwierdzenie komputera: {pending}."
+                       + (" Komputer potwierdza je w nowym pliku MatrixFinance.mfsync (program 2.3.1+, folder "
+                          "OneDrive zsynchronizowany na komputerze)." if pending else ""))
+            if self.store.snapshot_at:
+                out.append(f"Wczytane dane z komputera z: {sync.format_stamp(self.store.snapshot_at)}.")
+        return out
 
     def summary(self) -> Dict[str, str]:
         return {r: self.label(r) for r in ROLES if self.remembered(r)}

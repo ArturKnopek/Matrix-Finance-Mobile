@@ -34,7 +34,7 @@ def test_backup_chosen_once_then_written_automatically(solo):
     saf = FakeSaf()
     files = SavedFiles(solo, saf)
     assert files.available and not files.configured
-    assert run(files.choose(BACKUP))
+    assert run(files.choose(BACKUP, existing=False))
     assert files.label(BACKUP) == f"OneDrive › {BACKUP_NAME}" and files.configured
     report = run(files.sync())
     assert report.backup == "saved" and saf.files[saf.uri_for(BACKUP_NAME)]
@@ -55,6 +55,7 @@ def test_cancel_and_lost_access(solo):
     saf.cancel = True
     assert run(files.choose(BACKUP)) is False and not files.remembered(BACKUP)
     saf.cancel = False
+    saf.open_uri = saf.put(BACKUP_NAME, b"stara kopia")
     run(files.choose(BACKUP))
     solo.add_transaction("Wydatek", 5, "Jedzenie", "Karta", "Żabka")
     saf.fail = "SecurityException: Permission Denial"
@@ -63,7 +64,7 @@ def test_cancel_and_lost_access(solo):
     assert "wybierz go ponownie" in str(err.value) and files.error(BACKUP)
     assert solo.backup_needed  # kopia nie oznaczona jako zrobiona
     saf.fail = ""
-    run(files.choose(BACKUP))  # ponowny wybór czyści błąd
+    run(files.choose(BACKUP))  # ponowne wskazanie czyści błąd
     assert not files.error(BACKUP) and run(files.sync()).backup == "saved"
     files.forget(BACKUP)
     assert not files.configured
@@ -73,7 +74,7 @@ def test_not_persisted_provider_is_reported(solo):
     saf = FakeSaf()
     saf.persist = False
     files = SavedFiles(solo, saf)
-    run(files.choose(BACKUP))
+    run(files.choose(BACKUP, existing=False))
     assert not files.persisted(BACKUP)
 
 
@@ -101,7 +102,11 @@ def test_pc_mode_round_trip_with_remembered_files(tmp_path):
     saf = FakeSaf()
     saf.open_uri = saf.put(sync.SNAPSHOT_FILE, (folder / sync.SNAPSHOT_FILE).read_bytes())
     files = SavedFiles(phone, saf)
-    assert run(files.choose(SNAPSHOT)) and run(files.choose(OPS))
+    assert run(files.choose(SNAPSHOT))
+    snapshot_uri = saf.open_uri
+    saf.open_uri = saf.put(sync.ops_file_name(), b"")  # plik zmian utworzony wcześniej (Udostępnij)
+    assert run(files.choose(OPS)) and not files.warning(OPS)
+    saf.open_uri = snapshot_uri
     assert files.label(SNAPSHOT) == "OneDrive › MatrixFinance.mfsync"
     report = run(files.sync())
     assert report.downloaded and phone.has_data and phone.goals()[0]["name"] == "Rower"
@@ -155,17 +160,68 @@ def test_screens_show_location_and_no_azure(solo):
     saf = FakeSaf()
     app = FilesApp(solo, saf)
     texts = _texts(backup_screen.build(app))
-    assert "Wybierz miejsce kopii (raz)" in texts and not any("Azure" in t or "Client ID" in t for t in texts)
-    run(app.files.choose(BACKUP))
+    assert "2. Wskaż plik w OneDrive (raz)" in texts and "1. Utwórz plik w OneDrive (Udostępnij)" in texts
+    assert not any("Azure" in t or "Client ID" in t for t in texts)
+    run(app.files.choose(BACKUP, existing=False))
     texts = _texts(backup_screen.build(app))
     assert f"OneDrive › {BACKUP_NAME}" in texts and "Zapisz kopię teraz" in texts
     assert "Przywróć dane z tej kopii" in texts
     # tryb z komputerem
     solo.use_pc_mode()
     texts = _texts(sync_screen.build(app))
-    assert "Wybierz plik z komputera (raz)" in texts and "Wybierz miejsce pliku zmian (raz)" in texts
+    assert "Wybierz plik z komputera (raz)" in texts and "2. Wskaż plik w OneDrive (raz)" in texts
     assert not any("Azure" in t or "Client ID" in t or "portal.azure" in t for t in texts)
     # iPhone: tylko ręcznie
     app.web = True
     app.files = SavedFiles(solo, None)
     assert any("Na iPhonie" in t for t in _texts(sync_screen.build(app)))
+
+
+def test_existing_onedrive_file_is_validated(solo):
+    """OneDrive nie ma okna „Zapisz jako” — wskazujemy istniejący plik; zły plik nie może zostać nadpisany."""
+    saf = FakeSaf()
+    files = SavedFiles(solo, saf)
+    saf.open_uri = saf.put("MatrixFinance.mfsync", b"dane komputera")
+    with pytest.raises(FilesError) as err:
+        run(files.choose(BACKUP))  # pomyłka: plik komputera zamiast kopii
+    assert "nie jest plik kopii" in str(err.value) and not files.remembered(BACKUP)
+    assert saf.files[saf.open_uri] == b"dane komputera" and saf.released
+    saf.open_uri = saf.put(BACKUP_NAME, b"x")
+    saf.can_write = False
+    with pytest.raises(FilesError) as err:
+        run(files.choose(BACKUP))
+    assert "Zawsze zachowuj" in str(err.value) and not files.remembered(BACKUP)
+    saf.can_write = True
+    assert run(files.choose(BACKUP))
+    assert run(files.sync(force=True)).backup == "saved" and len(saf.files[saf.open_uri]) > 100
+
+
+def test_ops_file_test_write_and_name_warning():
+    phone = Store()
+    phone.reset_all()
+    phone.set_password(PASSWORD)
+    saf = FakeSaf()
+    files = SavedFiles(phone, saf)
+    saf.open_uri = saf.put("telefon-abc123 (1).mfops", b"")
+    assert run(files.choose(OPS))
+    assert "przetworzone" in files.warning(OPS)  # nazwa z „(1)” — komputer przeniesie plik
+    report = run(files.sync(upload_only=True, force=True))  # zapis próbny bez oczekujących zmian
+    assert report.uploaded == 0 and saf.files[saf.open_uri] and files.last_ok(OPS)
+    saf.open_uri = saf.put(sync.ops_file_name(), b"")
+    run(files.choose(OPS))
+    assert not files.warning(OPS)
+
+
+def test_diagnostics_lines():
+    phone = Store()
+    phone.reset_all()
+    phone.set_password(PASSWORD)
+    saf = FakeSaf()
+    files = SavedFiles(phone, saf)
+    lines = run(files.check())
+    assert any("nie wskazano pliku" in line for line in lines)
+    saf.open_uri = saf.put(sync.ops_file_name(), b"")
+    run(files.choose(OPS))
+    lines = run(files.check())
+    assert any("Plik zmian telefonu" in line and "zapis ✓" in line for line in lines)
+    assert any("czekające na potwierdzenie" in line for line in lines)

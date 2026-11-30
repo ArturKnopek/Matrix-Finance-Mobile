@@ -11,6 +11,7 @@ class FakeSaf:
         self.persist = True
         self.fail = ""  # tekst wyjątku zgłaszanego przy zapisie / odczycie
         self.open_uri = ""  # plik wskazany w oknie „otwórz”
+        self.can_write = True  # dostawca pozwala na trwały zapis
         self.released: list = []
         self.writes = 0
 
@@ -25,7 +26,7 @@ class FakeSaf:
 
     def _info(self, uri: str) -> dict:
         return {"uri": uri, "name": uri.rsplit("%2F", 1)[-1], "authority": ONEDRIVE, "persisted": self.persist,
-                "can_read": True, "can_write": True}
+                "can_read": True, "can_write": self.can_write}
 
     async def create_document(self, name: str, mime: str = "application/octet-stream"):
         if self.cancel:

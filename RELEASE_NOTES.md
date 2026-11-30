@@ -1,5 +1,10 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.5.1:** zapis do **OneDrive** działa przez **wskazanie istniejącego pliku** (OneDrive nie pojawia się w oknie
+„Zapisz jako”, ale jest w oknie „Otwórz”): *1. Utwórz plik w OneDrive (Udostępnij)* → *2. Wskaż plik w OneDrive (raz)* —
+dla pliku zmian telefonu i dla kopii. Zapis próbny zaraz po wskazaniu, ochrona przed wskazaniem złego pliku, przycisk
+*Sprawdź pliki w OneDrive (diagnostyka)*. Zalecane: w aplikacji OneDrive folder MatrixFinance „Zawsze zachowuj na tym urządzeniu”.
+
 **Nowe w 1.5:** **OneDrive bez wybierania plików — bez Azure i bez logowania.** Na Androidzie miejsce wybierasz
 **raz** w systemowym oknie (np. OneDrive › MatrixFinance), a aplikacja zapamiętuje plik i **sama go nadpisuje po każdej
 zmianie** (kilka zmian = jeden zapis); widać „Obecna lokalizacja: OneDrive › …”. Bez komputera: kopia
