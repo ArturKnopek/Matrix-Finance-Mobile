@@ -106,8 +106,9 @@ def type_text(text: str) -> None:
 
 
 def file_stat() -> tuple:
-    out = adb("shell", "stat", "-c", "%s %Y", FILE).strip()
-    m = re.match(r"(\d+) (\d+)", out)
+    """(rozmiar, czas zmiany w s) — adb łączy argumenty spacjami, więc format musi być w cudzysłowie."""
+    out = adb("shell", f"stat -c '%s %Y' {FILE}").strip()
+    m = re.search(r"(\d+) (\d+)", out)
     return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
 
 
