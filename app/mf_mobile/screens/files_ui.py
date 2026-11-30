@@ -97,7 +97,7 @@ def _row(app: Any, title: str, role: str, choose_label: str, password_ok: Callab
 def files_section(app: Any, password_ok: Callable[[], bool]) -> List[ft.Control]:
     p, store, files = app.p, app.store, app.files
     solo = store.is_solo
-    out: List[ft.Control] = [section(p, "Automatycznie w OneDrive — miejsce wybierasz raz")]
+    out: List[ft.Control] = [section(p, "Automatycznie w OneDrive — plik wskazujesz raz")]
     if app.web or not files.available:
         out.append(card(p, txt("Na iPhonie (wersja przeglądarkowa) pliki zapisujesz ręcznie przyciskami niżej — "
                                "Udostępnij › Zachowaj w Plikach › OneDrive.", 13, p.text)))

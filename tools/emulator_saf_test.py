@@ -154,7 +154,7 @@ def main() -> None:
     find(r"Pierwsze kroki")
     shot("pulpit")
     tap_text(r"^\s*Kopia zapasowa\s*$", wait=3)
-    find(r"Wskaż plik w OneDrive")
+    find(r"Utwórz plik w OneDrive")
     shot("kopia_zapasowa")
 
     field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
