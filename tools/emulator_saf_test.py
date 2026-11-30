@@ -69,7 +69,20 @@ def hide_keyboard() -> None:
         time.sleep(1.5)
 
 
-def find(pattern: str, timeout: float = 40, where: Optional[str] = None, pick: str = "first") -> Dict[str, str]:
+def screen_size() -> tuple:
+    m = re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size"))
+    return (int(m.group(1)), int(m.group(2))) if m else (1080, 2400)
+
+
+def scroll_down() -> None:
+    """Przewija ekran w dół (elementy poza ekranem nie są widoczne w drzewie dostępności)."""
+    w, h = screen_size()
+    adb("shell", "input", "swipe", str(w // 2), str(int(h * 0.72)), str(w // 2), str(int(h * 0.38)), "400")
+    time.sleep(1.2)
+
+
+def find(pattern: str, timeout: float = 40, where: Optional[str] = None, pick: str = "first",
+         scroll: bool = False) -> Dict[str, str]:
     rx = re.compile(pattern, re.I | re.S)
     end = time.time() + timeout
     seen: List[str] = []
@@ -80,6 +93,8 @@ def find(pattern: str, timeout: float = 40, where: Optional[str] = None, pick: s
                 return max(found, key=lambda n: center(n)[1])
             return found[0]
         seen = [label(n).strip().replace("\n", " ")[:60] for n in nodes() if label(n).strip()]
+        if scroll:
+            scroll_down()
         time.sleep(1.5)
     shot("blad")
     raise SystemExit(f"Nie znaleziono „{pattern}”. Na ekranie: {seen[:40]}")
@@ -166,7 +181,7 @@ def main() -> None:
     shot("zapamietane")
 
     time.sleep(2)
-    tap_text(r"Zapisz kopię teraz", wait=3)
+    tap_text(r"Zapisz kopię teraz", wait=3, scroll=True)
     if current_package() not in ("", PKG) and "documentsui" in current_package():
         raise SystemExit("Drugi zapis otworzył okno wyboru — miejsce nie zostało zapamiętane")
     size2, second = wait_file(lambda st: st[1] > first, 30, "Drugi zapis (bez pytania) nie zmienił pliku")
@@ -177,7 +192,7 @@ def main() -> None:
                key=lambda n: center(n)[0] + center(n)[1])
     tap(back, 3)
     tap_text(r"^Koperty", wait=3, pick="lowest")
-    tap_text(r"^\s*Jedzenie\s*$", wait=3, pick="lowest")
+    tap_text(r"^\s*Jedzenie\s*$", wait=3, pick="lowest", scroll=True)
     budget = [n for n in nodes() if n.get("class") == "android.widget.EditText"]
     if len(budget) < 2:
         raise SystemExit("Brak pola budżetu koperty")
