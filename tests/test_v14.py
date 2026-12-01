@@ -211,3 +211,33 @@ def test_first_steps_ignore_new_month(app):
 
 def test_button_helper_exists(app):
     assert _button  # pomocnik z test_solo_screens (import sprawdza zgodność)
+
+
+def test_flexible_envelope_since_and_plan_left(app):
+    """Prąd 100 zł/mies. płacony co 2 miesiące: od listopada → w grudniu 200 zł; „Do wydania” = zostało z planu."""
+    s = app.store
+    s.ym = "2026-11"
+    manage.envelope_sheet(app)
+    sheet = app.shown[-1]
+    _field(sheet, "Nazwa koperty").value = "Prąd"
+    _field(sheet, "Budżet miesięczny").value = "100"
+    sw = next(c for c in _walk(sheet) if isinstance(c, ft.Switch))
+    sw.value = True
+    sw.on_change(None)
+    since = _field(sheet, "Przenoś od miesiąca")
+    assert since.visible and since.value == "2026-11"  # domyślnie oglądany miesiąc
+    _click(sheet, "Zapisz")
+    assert s.rollover_since(next(e for e in s.envelopes(only_active=False) if e["name"] == "Prąd")["id"]) == "2026-11"
+    s.ym = "2026-12"
+    prad = next(e for e in s.envelopes(only_active=False) if e["name"] == "Prąd")
+    assert prad["carried"] == 100 and prad["available"] == 200
+    s.add_transaction("Wydatek", 30, "Prąd", "Karta", "PGE", day="2026-12-05")
+    summary = s.summary()
+    assert summary["planned"] == 200 and summary["left"] == 170
+    assert any("z planu 200,00 zł" in t for t in _texts(dashboard.build(app)))
+    # zła data — formularz nie zapisuje
+    manage.envelope_sheet(app, prad)
+    sheet = app.shown[-1]
+    _field(sheet, "Przenoś od miesiąca").value = "listopad"
+    _click(sheet, "Zapisz")
+    assert _field(sheet, "Przenoś od miesiąca").error

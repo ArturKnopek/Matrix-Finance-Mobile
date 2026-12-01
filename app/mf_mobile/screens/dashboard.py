@@ -32,8 +32,10 @@ def build(app: Any) -> List[ft.Control]:
                           f"Zmiany do wysłania na komputer: {len(pending)}", p.warning, "Wyślij",
                           lambda e: app.open_subpage("sync")))
 
-    out.append(ft.Row([kpi(p, "Do wydania", money(s["remaining"]), p.positive if s["remaining"] > 0 else p.muted,
-                           f"z {money(s['available'])} w kopertach"),
+    left = s["left"]  # ile zostało z planu (plan z kopert − wydatki; przekroczenia zmniejszają)
+    out.append(ft.Row([kpi(p, "Do wydania", money(left),
+                           p.negative if left < 0 else (p.positive if left > 0 else p.muted),
+                           f"z planu {money(s['planned'])}"),
                        kpi(p, "Bilans miesiąca", money(s["balance"], signed=True),
                            p.positive if s["balance"] >= 0 else p.negative)], spacing=10))
     out.append(ft.Row([kpi(p, "Wydatki", money(s["expense"]), p.negative if s["expense"] else p.muted,

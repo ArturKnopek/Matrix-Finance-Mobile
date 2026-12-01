@@ -4,4 +4,4 @@ Kopia silnika z projektu **Matrix-Finance-TUI** (wersja na komputer) — wspóln
 celów i synchronizacji. **Nie edytuj tych plików tutaj**: zmień je w Matrix-Finance-TUI i uruchom
 `python tools/update_engine.py ../Matrix-Finance-TUI`.
 
-Wersja: Matrix-Finance-TUI 2.3.1 (c0dfe59)
+Wersja: Matrix-Finance-TUI 2.3.2 (3409862)

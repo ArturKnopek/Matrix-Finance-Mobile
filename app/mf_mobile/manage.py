@@ -304,19 +304,34 @@ def envelope_sheet(app: Any, env: Optional[Dict[str, Any]] = None) -> None:
                    keyboard_type=ft.KeyboardType.NUMBER, suffix=txt("zł", 16, p.muted), text_size=20)
     rollover, r_rollover = toggle(app, "Elastyczna — niewydane pieniądze przechodzą na kolejny miesiąc",
                                   bool((env or {}).get("rollover")))
+    since_value = (store.rollover_since(env["id"]) if editing else "") or store.ym
+    since = field(p, "Przenoś od miesiąca (RRRR-MM)", since_value, keyboard_type=ft.KeyboardType.DATETIME,
+                  helper="pierwszy miesiąc, którego reszta przechodzi dalej (np. 2026-11)")
+    since.visible = bool(rollover.value)
+
+    def show_since(e: Any) -> None:
+        since.visible = bool(rollover.value)
+        since.update()
+
+    rollover.on_change = show_since
 
     def save(e: Any) -> None:
+        from src.finance.envelopes import valid_month
+
         v = _num(budget.value or "0")
         if v is None or v < 0:
             return _error(app, budget, "Podaj kwotę (0 = bez budżetu)")
         if not (name.value or "").strip():
             return _error(app, name, "Podaj nazwę")
+        month = valid_month(since.value) if rollover.value else None
+        if rollover.value and not month:
+            return _error(app, since, "Podaj miesiąc RRRR-MM, np. 2026-11")
         app.close()
         if editing:
-            app.run_action(lambda: store.update_envelope(env["id"], name.value or "", v, bool(rollover.value)),
+            app.run_action(lambda: store.update_envelope(env["id"], name.value or "", v, bool(rollover.value), month),
                            f"{name.value}: budżet {money(v)}")
         else:
-            app.run_action(lambda: store.add_envelope(name.value or "", v, bool(rollover.value)),
+            app.run_action(lambda: store.add_envelope(name.value or "", v, bool(rollover.value), month),
                            f"Nowa koperta {name.value}: {money(v)}")
 
     def delete(e: Any) -> None:
@@ -329,9 +344,9 @@ def envelope_sheet(app: Any, env: Optional[Dict[str, Any]] = None) -> None:
     if editing:
         buttons.append(secondary_button(p, "Usuń", delete, ft.Icons.DELETE_OUTLINE, color=p.negative))
     app.show(_sheet(app, "Edycja koperty" if editing else "Nowa koperta", [
-        name, budget, r_rollover,
-        txt("Budżet to kwota na każdy miesiąc. Jednorazowe zmiany w danym miesiącu: „Dołóż / Odejmij”.", 12,
-            p.muted), ft.Row(buttons, spacing=10)]))
+        name, budget, r_rollover, since,
+        txt("Budżet to kwota na każdy miesiąc. Elastyczna: np. prąd 100 zł/mies. płacony co 2 miesiące — niewydane "
+            "100 zł przechodzi dalej i w miesiącu płatności masz 200 zł.", 12, p.muted), ft.Row(buttons, spacing=10)]))
 
 
 # =============================================================================

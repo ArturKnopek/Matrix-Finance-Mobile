@@ -1,5 +1,7 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.5.2:** **„Do wydania”** = ile zostało z planu na ten miesiąc (plan z kopert: budżety + przeniesione + korekty, minus wydatki; przekroczenia zmniejszają), pod spodem plan. Koperty elastyczne: pole **„Przenoś od miesiąca”** (domyślnie oglądany miesiąc) — np. prąd 100 zł/mies. płacony co 2 miesiące daje 200 zł w miesiącu płatności. Silnik zgodny z programem na komputer 2.3.2.
+
 **Nowe w 1.5.1:** zapis do **OneDrive** działa przez **wskazanie istniejącego pliku** (OneDrive nie pojawia się w oknie
 „Zapisz jako”, ale jest w oknie „Otwórz”): *1. Utwórz plik w OneDrive (Udostępnij)* → *2. Wskaż plik w OneDrive (raz)* —
 dla pliku zmian telefonu i dla kopii. Zapis próbny zaraz po wskazaniu, ochrona przed wskazaniem złego pliku, przycisk

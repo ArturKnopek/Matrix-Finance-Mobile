@@ -16,7 +16,10 @@ def build(app: Any) -> List[ft.Control]:
     s = store.summary()
     envs = store.envelopes()
     out: List[ft.Control] = [card(p, ft.Column([
-        ft.Row([txt("Do wydania w kopertach", 13, p.muted, expand=True), bold(money(s["remaining"]), 20, p.positive)]),
+        ft.Row([txt("Zostało z planu", 13, p.muted, expand=True),
+                bold(money(s["left"]), 20, p.negative if s["left"] < 0 else p.positive)]),
+        ft.Row([txt(f"plan {money(s['planned'])}", 12, p.muted, expand=True),
+                txt(f"wydano {money(s['spent_all'])}", 12, p.muted)]),
         ft.Row([txt(f"przychody {money(s['income'])}", 12, p.muted, expand=True),
                 txt(f"przydzielono {money(s['budgeted'])}", 12, p.muted)]),
         ft.Row([txt("do rozdysponowania", 12, p.muted, expand=True),

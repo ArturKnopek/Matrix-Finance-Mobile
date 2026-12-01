@@ -248,7 +248,7 @@ class Store:
         spent = float(s["expense"])
         per_day = spent / today.day
         return {"spent": spent, "per_day": per_day, "forecast": per_day * days, "day": today.day, "days": days,
-                "available": float(s["available"]), "income": float(s["income"])}
+                "available": float(s["planned"]), "income": float(s["income"])}
 
     # ------------------------------------------------------------------ szybkie dodawanie
 
@@ -480,18 +480,27 @@ class Store:
         return acc_api.update_valuation(name, round(value, 2))
 
     @_changes
-    def add_envelope(self, name: str, budget: float, rollover: bool) -> None:
+    def add_envelope(self, name: str, budget: float, rollover: bool, since: Optional[str] = None) -> None:
         name = name.strip()
         if not name:
             raise ValueError("Podaj nazwę koperty.")
-        self._ok(env_api.add_category(name, round(budget, 2), rollover))
+        self._ok(env_api.add_category(name, round(budget, 2), rollover, since or self.ym))
 
     @_changes
-    def update_envelope(self, c_id: int, name: str, budget: float, rollover: bool) -> None:
+    def update_envelope(self, c_id: int, name: str, budget: float, rollover: bool,
+                        since: Optional[str] = None) -> None:
+        """since — od którego miesiąca reszta przechodzi dalej (RRRR-MM); przy włączaniu domyślnie oglądany."""
         name = name.strip()
         if not name:
             raise ValueError("Podaj nazwę koperty.")
-        self._ok(env_api.update_category(c_id, name, round(budget, 2), rollover))
+        if rollover and since is None:
+            row = env_api.get_category_by_id(c_id)
+            since = (row["rollover_since"] if row and int(row["rollover"] or 0) else None) or self.ym
+        self._ok(env_api.update_category(c_id, name, round(budget, 2), rollover, since))
+
+    def rollover_since(self, c_id: int) -> str:
+        row = env_api.get_category_by_id(c_id)
+        return (row["rollover_since"] if row and int(row["rollover"] or 0) else "") or ""
 
     @_changes
     def delete_envelope(self, c_id: int) -> None:
