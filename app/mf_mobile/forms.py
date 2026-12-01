@@ -212,6 +212,9 @@ def transaction_details(app: Any, tx: Dict[str, Any]) -> None:
 # Przelew między kontami
 # =============================================================================
 
+FREE_MONEY = "__free__"
+
+
 def transfer_dialog(app: Any, source: Optional[str] = None, target: Optional[str] = None) -> None:
     p, store = app.p, app.store
     balances = {a["name"]: a["balance"] for a in store.accounts()}
@@ -226,6 +229,28 @@ def transfer_dialog(app: Any, source: Optional[str] = None, target: Optional[str
     amount = field(p, "Kwota", keyboard_type=ft.KeyboardType.NUMBER, suffix=txt("zł", 16, p.muted), text_size=22,
                    autofocus=True)
     note = field(p, "Tytuł (opcjonalnie)")
+    env_options = [("Wolne środki (do rozdysponowania)", FREE_MONEY)] + [
+        (f"{e['name']}{' (elastyczna)' if e['rollover'] else ''} · zostało {money(e['remaining'])}", e["name"])
+        for e in store.envelopes(only_active=False) if e["remaining"] > 0.004]
+    envelope = dropdown(p, "Z koperty", env_options, FREE_MONEY)
+    info = txt("", 12, p.muted)
+
+    def saving() -> bool:
+        return bool(src.value and dst.value and store.is_saving_transfer(src.value, dst.value))
+
+    def refresh(e: Any = None, update: bool = True) -> None:
+        envelope.visible = saving()
+        info.value = ("Przelew na oszczędności liczy się jako odłożone. Wybierz kopertę, z której pochodzą pieniądze "
+                      "(np. część z koperty elastycznej) — zmniejszy się o tę kwotę, a reszta przejdzie dalej."
+                      if envelope.visible else "Przelew między kontami nie jest wydatkiem ani dochodem — nie zmienia "
+                      "budżetu kopert.")
+        if update:
+            envelope.update()
+            info.update()
+
+    src.on_select = refresh
+    dst.on_select = refresh
+    refresh(update=False)
 
     def save(e: Any) -> None:
         value = parse_money(amount.value or "")
@@ -236,13 +261,108 @@ def transfer_dialog(app: Any, source: Optional[str] = None, target: Optional[str
             dst.update()
             return
         app.close()
+        if saving() and envelope.value and envelope.value != FREE_MONEY:
+            app.run_action(lambda: store.save_leftovers(src.value, f"acc:{dst.value}", 0.0, {envelope.value: value}),
+                           f"Odłożono {money(value)} z koperty {envelope.value} › {dst.value}")
+            return
         app.run_action(lambda: store.transfer(src.value, dst.value, value, note=note.value or ""),
                        f"Przelew {money(value)}: {src.value} › {dst.value}")
 
     app.show(_sheet(app, "Przelew między kontami", [
-        src, dst, amount, note,
-        txt("Przelew nie jest wydatkiem ani dochodem — nie zmienia budżetu.", 12, p.muted),
-        primary_button(p, "Przelej", save, ft.Icons.SWAP_HORIZ)]))
+        src, dst, amount, note, envelope, info, primary_button(p, "Przelej", save, ft.Icons.SWAP_HORIZ)]))
+
+
+# =============================================================================
+# Odłóż na oszczędności
+# =============================================================================
+
+def save_sheet(app: Any, focus: Optional[str] = None) -> None:
+    """Wolne środki i reszty z kopert oglądanego miesiąca -> konto oszczędnościowe albo cel (jeden przelew)."""
+    from datetime import date as _date
+
+    p, store = app.p, app.store
+    sources = store.saving_sources()
+    targets = store.saving_targets()
+    if not targets:
+        app.toast("Najpierw załóż konto oszczędnościowe albo cel" + (" (Konta › Nowe konto, Cele)." if store.can_manage
+                                                                      else " (na komputerze)."), error=True)
+        return
+    if not sources:
+        app.toast("Brak konta codziennego (konto osobiste, gotówka, portfel), z którego można odłożyć.", error=True)
+        return
+    s = store.summary()
+    finished = store.ym < _date.today().strftime("%Y-%m")
+    src = dropdown(p, "Z konta", [(f"{a['name']} · {money(a['balance'])}", a["name"]) for a in sources],
+                   sources[0]["name"])
+    dst = dropdown(p, "Odłóż na", targets, targets[0][1])
+    free_value = max(0.0, round(s["unallocated"], 2))
+    free = field(p, "Wolne środki", f"{free_value:.2f}".replace(".", ",") if free_value else "",
+                 keyboard_type=ft.KeyboardType.NUMBER, suffix=txt("zł", 14, p.muted),
+                 helper=f"do rozdysponowania {money(s['unallocated'])}")
+    total = bold("", 18, p.positive)
+    fields: Dict[str, ft.TextField] = {}
+    envs = [e for e in store.envelopes(only_active=False) if e["remaining"] > 0.004]
+
+    def helper(e: Dict[str, Any], value: Optional[float]) -> str:
+        text = f"zostało {money(e['remaining'])}"
+        if e["rollover"]:
+            text += f" · na kolejny miesiąc przejdzie {money(max(0.0, e['remaining'] - max(0.0, value or 0)))}"
+        return text
+
+    def refresh(e: Any = None, update: bool = True) -> None:
+        values = [parse_money(free.value or "0") or 0.0]
+        for env in envs:
+            v = parse_money(fields[env["name"]].value or "0")
+            values.append(v or 0.0)
+            if env["rollover"]:
+                fields[env["name"]].helper = helper(env, v)
+                if update:
+                    fields[env["name"]].update()
+        total.value = f"Razem odłożę {money(sum(v for v in values if v > 0))}"
+        if update:
+            total.update()
+
+    free.on_change = refresh
+    controls: List[ft.Control] = [src, dst, free]
+    if envs:
+        controls.append(txt("Reszty z kopert (ile odłożyć z każdej):", 13, p.text))
+    for env in envs:
+        prefill = env["remaining"] if finished and not env["rollover"] else 0.0
+        f = field(p, env["name"] + (" (elastyczna)" if env["rollover"] else ""), f"{prefill:.2f}".replace(".", ",") if prefill
+                  else "", keyboard_type=ft.KeyboardType.NUMBER, suffix=txt("zł", 14, p.muted),
+                  helper=helper(env, prefill), on_change=refresh, autofocus=env["name"] == focus)
+        fields[env["name"]] = f
+        controls.append(f)
+    refresh(update=False)
+
+    def save(e: Any) -> None:
+        fv = parse_money(free.value or "0")
+        if fv is None or fv < 0:
+            return _error(app, free, "Podaj poprawną kwotę")
+        parts: Dict[str, float] = {}
+        for env in envs:
+            v = parse_money(fields[env["name"]].value or "0")
+            if v is None or v < 0:
+                return _error(app, fields[env["name"]], "Podaj poprawną kwotę")
+            if v > env["remaining"] + 0.004:
+                return _error(app, fields[env["name"]], f"Zostało tylko {money(env['remaining'])}")
+            if v:
+                parts[env["name"]] = v
+        if fv + sum(parts.values()) <= 0:
+            return _error(app, free, "Podaj kwotę do odłożenia")
+        app.close()
+        label = next((t for t, k in targets if k == dst.value), "").split(" (")[0]
+        app.run_action(lambda: store.save_leftovers(src.value, dst.value, fv, parts),
+                       f"Odłożono {money(fv + sum(parts.values()))} na: {label}")
+
+    when = ("Miesiąc się skończył — podpowiadam resztę ze zwykłych kopert. Z koperty elastycznej wpisz, ile "
+            "odłożyć — reszta przejdzie na kolejny miesiąc." if finished else "Miesiąc trwa — reszty z kopert są "
+            "jeszcze do wydania; wpisz je tylko, jeśli chcesz odłożyć wcześniej.")
+    app.show(_sheet(app, "Odłóż na oszczędności", controls + [
+        total,
+        txt(f"{when} Pieniądze przejdą przelewem na wybrane konto lub cel, z kopert zniknie odłożona kwota, a „do "
+            f"rozdysponowania” zmaleje — wszystko się zgadza.", 12, p.muted),
+        primary_button(p, "Odłóż", save, ft.Icons.SAVINGS_OUTLINED)]))
 
 
 # =============================================================================
@@ -390,6 +510,8 @@ def envelope_actions(app: Any, env: Dict[str, Any]) -> None:
                     on_click=go(lambda: envelope_amount(app, env, "sub"))),
         ft.ListTile(leading=ft.Icon(ft.Icons.MOVE_UP, color=p.accent), title=txt("Przesuń do innej koperty"),
                     on_click=go(lambda: envelope_amount(app, env, "move"))),
+        ft.ListTile(leading=ft.Icon(ft.Icons.SAVINGS_OUTLINED, color=p.accent), title=txt("Odłóż na oszczędności"),
+                    on_click=go(lambda: save_sheet(app, env["name"]))),
     ]
     if app.store.can_manage:
         from mf_mobile import manage
@@ -397,7 +519,8 @@ def envelope_actions(app: Any, env: Dict[str, Any]) -> None:
         tiles.append(ft.ListTile(leading=ft.Icon(ft.Icons.EDIT_OUTLINED, color=p.accent),
                                  title=txt("Edytuj kopertę (nazwa, budżet, elastyczna)"),
                                  on_click=go(lambda: manage.envelope_sheet(app, env))))
-    info = (f"Budżet {money(env['budget'])}"
+    scope_note = {"only": " (tylko w tym miesiącu)", "from_here": " (od tego miesiąca)"}.get(env.get("budget_scope"), "")
+    info = (f"Budżet {money(env['budget'])}{scope_note}"
             + (f" + z poprz. {money(env['carried'])}" if env["carried"] else "")
             + (f" + korekty {money(env['adjustment'], signed=True)}" if env["adjustment"] else "")
             + f" · wydano {money(env['spent'])}")

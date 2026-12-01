@@ -11,6 +11,17 @@ miesiąc: dostępne = budżet + przeniesione z poprzedniego miesiąca.
 w listopadzie jest dostępne w grudniu). Ustawiany przy włączaniu elastyczności (domyślnie miesiąc,
 który oglądasz) albo ręcznie w edycji koperty („Przenoś od miesiąca”).
 
+Budżet może być różny w różnych miesiącach (tabela category_budgets):
+    * „tylko w miesiącu” (kind="only")  — np. Miasto 100 zł tylko w styczniu, bo planujesz wyjście,
+    * „od miesiąca” (kind="from")      — nowy stały budżet od danego miesiąca (wcześniejsze zostają),
+    * bez wpisów                        — `limit_amount` (budżet domyślny, jak dotąd).
+Budżet miesiąca m = „tylko w m” › ostatnie „od” ≤ m › domyślny. Przenoszenie reszt w kopertach
+elastycznych też liczy się z budżetem obowiązującym w danym miesiącu.
+
+„Do rozdysponowania” = przychody − zwroty w kopertach − budżety − korekty − odłożone na oszczędności
+(zob. savings.py). Zwrot (dochód w kopercie wydatków) zmniejsza wydatki tej koperty, więc nie jest drugi raz
+wolnymi środkami.
+
 Podsumowanie miesiąca: „plan” = suma dostępnych kwot kopert (budżety + przeniesione + korekty),
 „zostało z planu” = plan − wydatki we wszystkich kopertach (przekroczenia zmniejszają tę kwotę).
 
@@ -91,26 +102,45 @@ def valid_month(value: Optional[str]) -> Optional[str]:
 
 
 def add_category(name: str, limit_amount: float, rollover: bool = False,
-                 since: Optional[str] = None) -> Tuple[bool, str]:
-    """since — od którego miesiąca reszta przechodzi dalej (domyślnie bieżący)."""
+                 since: Optional[str] = None, budget_scope: Optional[str] = None,
+                 month: Optional[str] = None) -> Tuple[bool, str]:
+    """since — od którego miesiąca reszta przechodzi dalej (domyślnie bieżący).
+    budget_scope="only"/"from" + month — budżet tylko w tym miesiącu / od tego miesiąca (wcześniej 0);
+    None/"all" — budżet we wszystkich miesiącach."""
+    scoped = budget_scope in ("only", "from") and valid_month(month)
     try:
         with open_user_db(write=True) as conn:
             cur = conn.execute(
                 "INSERT INTO categories (name, limit_amount, rollover, rollover_since, created_at) "
                 "VALUES (?, ?, ?, ?, ?)",
-                (name, float(limit_amount or 0.0), 1 if rollover else 0,
+                (name, 0.0 if scoped else float(limit_amount or 0.0), 1 if rollover else 0,
                  (valid_month(since) or datetime.now().strftime("%Y-%m")) if rollover else None, now_iso()),
             )
-            conn.execute("UPDATE categories SET ct_code=? WHERE id=?", (make_code("CT", cur.lastrowid), cur.lastrowid))
-        return True, ""
+            c_id = cur.lastrowid
+            conn.execute("UPDATE categories SET ct_code=? WHERE id=?", (make_code("CT", c_id), c_id))
     except sqlite3.IntegrityError:
         return False, "Koperta o tej nazwie już istnieje!"
+    if scoped and float(limit_amount or 0.0):
+        set_budget(int(c_id), valid_month(month), float(limit_amount), str(budget_scope))
+    return True, ""
 
 
 def update_category(c_id: int, name: str, limit_amount: float, rollover: Optional[bool] = None,
-                    since: Optional[str] = None) -> Tuple[bool, str]:
+                    since: Optional[str] = None, budget_scope: Optional[str] = None,
+                    month: Optional[str] = None) -> Tuple[bool, str]:
     """since — od którego miesiąca reszta przechodzi dalej (np. „2026-11”); None = bez zmiany
-    (przy włączaniu elastyczności: bieżący miesiąc)."""
+    (przy włączaniu elastyczności: bieżący miesiąc).
+    budget_scope — zakres zmiany budżetu w miesiącu `month`: "only" (tylko w nim), "from" (od niego na stałe),
+    "all" (wszystkie miesiące); None — dawne zachowanie (zmiana budżetu domyślnego)."""
+    scope = budget_scope if budget_scope in BUDGET_SCOPES else None
+    month = valid_month(month) or datetime.now().strftime("%Y-%m")
+    amount = float(limit_amount or 0.0)
+    current, current_scope = budget_for(c_id, month)
+    usual = budget_for(c_id, month, skip_only=True)[0]
+    if scope == "only" and abs(usual - amount) < 0.005:
+        scope = "clear" if current_scope == "only" else "keep"  # zwykła kwota — bez wyjątku na ten miesiąc
+    elif scope in ("only", "from") and abs(current - amount) < 0.005 and (scope == "only" or current_scope != "only"):
+        scope = "keep"  # budżet w tym miesiącu bez zmian — nic nie zapisujemy
     try:
         with open_user_db(write=True) as conn:
             old = conn.execute("SELECT * FROM categories WHERE id = ?", (c_id,)).fetchone()
@@ -123,15 +153,22 @@ def update_category(c_id: int, name: str, limit_amount: float, rollover: Optiona
             elif new_rollover and not int(old["rollover"] or 0):
                 since_old = datetime.now().strftime("%Y-%m")  # przenoszenie liczone od teraz
             since = since_old
+            limit = float(limit_amount or 0.0) if scope in (None, "all") else float(old["limit_amount"] or 0.0)
             conn.execute("UPDATE categories SET name=?, limit_amount=?, rollover=?, rollover_since=? WHERE id=?",
-                         (name, float(limit_amount or 0.0), new_rollover, since, c_id))
+                         (name, limit, new_rollover, since, c_id))
+            if scope == "all":
+                conn.execute("DELETE FROM category_budgets WHERE category_id = ?", (c_id,))
             if old["name"] != name:
                 conn.execute("UPDATE transactions SET category=? WHERE category=?", (name, old["name"]))
                 conn.execute("UPDATE recurring_payments SET category=? WHERE category=?", (name, old["name"]))
                 conn.execute("UPDATE archive SET category=? WHERE category=?", (name, old["name"]))
-        return True, ""
     except sqlite3.IntegrityError:
         return False, "Koperta o tej nazwie już istnieje!"
+    if scope in ("only", "from"):
+        set_budget(c_id, month, amount, scope)
+    elif scope == "clear":
+        clear_month_budget(c_id, month)
+    return True, ""
 
 
 def delete_category(c_id: int) -> None:
@@ -140,7 +177,92 @@ def delete_category(c_id: int) -> None:
         if row:
             conn.execute("UPDATE recurring_payments SET category = NULL WHERE category = ?", (row[0],))
         conn.execute("DELETE FROM envelope_adjustments WHERE category_id = ?", (c_id,))
+        conn.execute("DELETE FROM category_budgets WHERE category_id = ?", (c_id,))
         conn.execute("DELETE FROM categories WHERE id = ?", (c_id,))
+
+
+# =============================================================================
+# Budżety zależne od miesiąca
+# =============================================================================
+
+BUDGET_SCOPES = {"only": "tylko w tym miesiącu", "from": "od tego miesiąca (na stałe)",
+                 "all": "we wszystkich miesiącach (także wstecz)"}
+_BASE_MONTH = "0000-01"  # „od zawsze” — budżet sprzed pierwszej zmiany
+
+
+def _budget_plans(conn: sqlite3.Connection) -> Dict[int, Dict[str, Any]]:
+    plans: Dict[int, Dict[str, Any]] = defaultdict(lambda: {"only": {}, "from": []})
+    for row in conn.execute("SELECT category_id, ym, kind, amount FROM category_budgets ORDER BY ym").fetchall():
+        entry = plans[int(row["category_id"])]
+        if row["kind"] == "only":
+            entry["only"][row["ym"]] = float(row["amount"])
+        else:
+            entry["from"].append((row["ym"], float(row["amount"])))
+    return plans
+
+
+def _budget_in(plans: Dict[int, Dict[str, Any]], cat: Any, ym: str, skip_only: bool = False) -> Tuple[float, str]:
+    """Budżet koperty w miesiącu ym: (kwota, zakres). skip_only — „zwykły” budżet (bez zmiany tylko na ten miesiąc)."""
+    entry = plans.get(int(cat["id"])) if plans else None
+    if entry:
+        if ym in entry["only"] and not skip_only:
+            return entry["only"][ym], "only"
+        current = None
+        for start, amount in entry["from"]:
+            if start <= ym:
+                current = (amount, "from_here" if start == ym else "from")
+            else:
+                break
+        if current is not None:
+            return current
+    return float(cat["limit_amount"] or 0.0), "default"
+
+
+def budget_for(c_id: int, ym: str, skip_only: bool = False) -> Tuple[float, str]:
+    with open_user_db() as conn:
+        cat = conn.execute("SELECT * FROM categories WHERE id = ?", (c_id,)).fetchone()
+        if not cat:
+            return 0.0, "default"
+        return _budget_in(_budget_plans(conn), cat, ym, skip_only)
+
+
+def set_budget(c_id: int, ym: str, amount: float, scope: str = "only") -> None:
+    """Ustawia budżet koperty: scope="only" — tylko w miesiącu ym, "from" — od ym na stałe
+    (wcześniejsze miesiące bez zmian, późniejsze zaplanowane zmiany „od” zastąpione), "all" — wszędzie."""
+    if scope not in BUDGET_SCOPES:
+        raise ValueError("Nieznany zakres zmiany budżetu.")
+    amount = round(float(amount or 0.0), 2)
+    stamp = now_iso()
+    with open_user_db(write=True) as conn:
+        cat = conn.execute("SELECT * FROM categories WHERE id = ?", (c_id,)).fetchone()
+        if not cat:
+            raise ValueError("Nie ma takiej koperty.")
+        if scope == "all":
+            conn.execute("DELETE FROM category_budgets WHERE category_id = ?", (c_id,))
+            conn.execute("UPDATE categories SET limit_amount = ? WHERE id = ?", (amount, c_id))
+            return
+        if scope == "only":
+            conn.execute("INSERT OR REPLACE INTO category_budgets (category_id, ym, kind, amount, created_at) "
+                         "VALUES (?, ?, 'only', ?, ?)", (c_id, ym, amount, stamp))
+            return
+        has_history = conn.execute("SELECT 1 FROM category_budgets WHERE category_id = ? AND kind = 'from'",
+                                   (c_id,)).fetchone()
+        if not has_history:  # zachowaj dotychczasowy budżet dla wcześniejszych miesięcy
+            conn.execute("INSERT OR REPLACE INTO category_budgets (category_id, ym, kind, amount, created_at) "
+                         "VALUES (?, ?, 'from', ?, ?)", (c_id, _BASE_MONTH, float(cat["limit_amount"] or 0.0), stamp))
+        conn.execute("DELETE FROM category_budgets WHERE category_id = ? AND kind = 'from' AND ym > ?", (c_id, ym))
+        conn.execute("DELETE FROM category_budgets WHERE category_id = ? AND kind = 'only' AND ym = ?", (c_id, ym))
+        conn.execute("INSERT OR REPLACE INTO category_budgets (category_id, ym, kind, amount, created_at) "
+                     "VALUES (?, ?, 'from', ?, ?)", (c_id, ym, amount, stamp))
+        # budżet „domyślny” = obowiązujący w bieżącym miesiącu (dla list i telefonu w starszej wersji)
+        current = _budget_in(_budget_plans(conn), cat, datetime.now().strftime("%Y-%m"))[0]
+        conn.execute("UPDATE categories SET limit_amount = ? WHERE id = ?", (current, c_id))
+
+
+def clear_month_budget(c_id: int, ym: str) -> None:
+    """Usuwa budżet „tylko w tym miesiącu” (wraca budżet stały)."""
+    with open_user_db(write=True) as conn:
+        conn.execute("DELETE FROM category_budgets WHERE category_id = ? AND ym = ? AND kind = 'only'", (c_id, ym))
 
 
 # =============================================================================
@@ -208,10 +330,17 @@ def get_envelope_adjustments(c_id: int, ym: str) -> List[sqlite3.Row]:
 
 
 def clear_envelope_adjustments(c_id: int, ym: str) -> int:
-    """Usuwa wszystkie korekty koperty w miesiącu. Zwraca liczbę usuniętych."""
+    """Usuwa korekty koperty w miesiącu (bez odłożeń na oszczędności — te cofa usunięcie przelewu).
+    Zwraca liczbę usuniętych."""
     with open_user_db(write=True) as conn:
-        return conn.execute("DELETE FROM envelope_adjustments WHERE category_id = ? AND ym = ?",
-                            (c_id, ym)).rowcount
+        return conn.execute("DELETE FROM envelope_adjustments WHERE category_id = ? AND ym = ? "
+                            "AND link_group IS NULL", (c_id, ym)).rowcount
+
+
+def clearable_adjustment(c_id: int, ym: str) -> float:
+    """Suma korekt, które da się cofnąć (bez odłożeń na oszczędności)."""
+    return round(sum(float(a["amount"] or 0.0) for a in get_envelope_adjustments(c_id, ym)
+                     if not a["link_group"]), 2)
 
 
 # =============================================================================
@@ -259,18 +388,19 @@ def get_envelope_overview(month: str) -> List[Dict[str, Any]]:
             first = month_add(month, -MAX_ROLLOVER_MONTHS)
         spending = _spending_by_month(conn, first, month)
         adjustments = _adjustments(conn, first, month)
+        plans = _budget_plans(conn)
 
     out = []
     for cat in cats:
         name = cat["name"]
-        budget = float(cat["limit_amount"] or 0.0)
+        budget, scope = _budget_in(plans, cat, month)
         rollover = int(cat["rollover"] or 0) == 1
         carried = 0.0
         since = cat["rollover_since"]
         if rollover and since and since < month:
             m = max(since, first)
             while m < month:
-                available = budget + carried + adjustments.get((cat["id"], m), 0.0)
+                available = _budget_in(plans, cat, m)[0] + carried + adjustments.get((cat["id"], m), 0.0)
                 carried = max(0.0, available - max(0.0, spending.get((name, m), 0.0)))
                 m = month_add(m, 1)
         spent = max(0.0, spending.get((name, month), 0.0))  # kategorie dochodowe nie „wydają”
@@ -283,6 +413,9 @@ def get_envelope_overview(month: str) -> List[Dict[str, Any]]:
             "code": cat["ct_code"] or make_code("CT", cat["id"]),
             "name": name,
             "budget": budget,
+            # "only" — tylko w tym miesiącu, "from_here" — stała zmiana od tego miesiąca, "from"/"default" — bez zmian
+            "budget_scope": scope,
+            "usual_budget": _budget_in(plans, cat, month, skip_only=True)[0],  # bez zmiany „tylko w tym miesiącu”
             "rollover": rollover,
             "carried": carried,
             "adjustment": adjustment,
@@ -295,12 +428,30 @@ def get_envelope_overview(month: str) -> List[Dict[str, Any]]:
     return out
 
 
+def _refunds_in_envelopes(month: str) -> float:
+    """Zwroty (dochody w kopertach wydatków), które pomniejszyły wydatki kopert w miesiącu."""
+    out, inc = defaultdict(float), defaultdict(float)
+    with open_user_db() as conn:
+        names = {r[0] for r in conn.execute("SELECT name FROM categories").fetchall()}
+        for table in ("transactions", "archive"):
+            for row in conn.execute(
+                    f"SELECT category, SUM(CASE WHEN type = 'Wydatek' THEN amount ELSE 0 END) AS w, "
+                    f"SUM(CASE WHEN type = 'Dochód' THEN amount ELSE 0 END) AS d FROM {table} "
+                    f"WHERE category IS NOT NULL AND substr(date, 1, 7) = ? GROUP BY category", (month,)).fetchall():
+                out[row["category"]] += float(row["w"] or 0.0)
+                inc[row["category"]] += float(row["d"] or 0.0)
+    return round(sum(min(inc[c], out[c]) for c in names if c in out or c in inc), 2)
+
+
 def get_budget_summary(month: str) -> Dict[str, float]:
     """Podsumowanie budżetu kopertowego: przydzielono / dostępne / wydano / do rozdysponowania."""
-    from src.finance.analytics import get_monthly_balance
+    from src.finance.analytics import get_monthly_summary
+    from src.finance.savings import saved_in_month
 
     envelopes = get_envelope_overview(month)
-    income, expense = get_monthly_balance(month)
+    income, expense = get_monthly_summary(month)  # z archiwum — archiwizacja nie zmienia budżetu
+    saved = saved_in_month(month)
+    refunds = _refunds_in_envelopes(month)
     budgeted = sum(e["budget"] for e in envelopes)
     available = sum(e["available"] for e in envelopes)
     spent_in_envelopes = sum(max(0.0, e["spent"]) for e in envelopes if e["available"] > 0)
@@ -319,6 +470,10 @@ def get_budget_summary(month: str) -> Dict[str, float]:
         "available": available,
         "spent": spent_in_envelopes,
         "remaining": remaining,
-        "unallocated": income - budgeted - sum(e["adjustment"] for e in envelopes),
+        "saved": saved,  # odłożone w miesiącu (przelewy z kont codziennych na oszczędności i cele, netto)
+        # przychody bez przydziału: ani w kopertach, ani odłożone
+        # (zwrot w kopercie wydatków wraca do koperty, więc nie jest drugi raz wolnymi środkami)
+        "refunds": refunds,
+        "unallocated": income - refunds - budgeted - sum(e["adjustment"] for e in envelopes) - saved,
         "over_count": sum(1 for e in envelopes if e["over"]),
     }

@@ -26,7 +26,7 @@ PROJECT_ROOT.mkdir(parents=True, exist_ok=True)
 
 AUTH_DB = str(PROJECT_ROOT / "auth.db")
 DATA_DIR = PROJECT_ROOT / "data"
-USER_SCHEMA_VERSION = 4
+USER_SCHEMA_VERSION = 5
 
 DEFAULT_CATEGORIES: Tuple[str, ...] = (
     "Jedzenie", "Transport", "Rachunki", "Zdrowie", "Rozrywka", "Zakupy", "Wynagrodzenie", "Inne",
@@ -401,6 +401,19 @@ _USER_TABLES_SQL = [
         FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE CASCADE
     )
     """,
+    # budżety kopert zależne od miesiąca: kind="from" — od tego miesiąca (na stałe), kind="only" — tylko w nim
+    """
+    CREATE TABLE IF NOT EXISTS category_budgets (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        category_id INTEGER NOT NULL,
+        ym          TEXT NOT NULL,
+        kind        TEXT NOT NULL DEFAULT 'only',
+        amount      REAL NOT NULL,
+        created_at  TEXT,
+        UNIQUE (category_id, ym, kind),
+        FOREIGN KEY (category_id) REFERENCES categories (id) ON DELETE CASCADE
+    )
+    """,
     # synchronizacja telefon ↔ PC (nie są częścią eksportu danych)
     """
     CREATE TABLE IF NOT EXISTS sync_applied (
@@ -512,6 +525,8 @@ def ensure_user_schema(conn: sqlite3.Connection, start_card: float = 0.0, start_
     ensure_column(conn, "categories", "rollover", "INTEGER NOT NULL DEFAULT 0")
     ensure_column(conn, "categories", "rollover_since", "TEXT")
     ensure_column(conn, "categories", "created_at", "TEXT")
+    # korekta „Odłożono na oszczędności” powiązana z przelewem (usunięcie przelewu cofa korektę)
+    ensure_column(conn, "envelope_adjustments", "link_group", "TEXT")
     conn.execute("UPDATE categories SET created_at=? WHERE created_at IS NULL", (stamp,))
 
     # --- CELE ---
@@ -530,6 +545,8 @@ def ensure_user_schema(conn: sqlite3.Connection, start_card: float = 0.0, start_
         ensure_column(conn, table, "entry_subtype", "TEXT NOT NULL DEFAULT 'regular'")
         ensure_column(conn, table, "linked_group_id", "TEXT")
         ensure_column(conn, table, "goal_id", "INTEGER")
+        # wersja 5: miesiąc budżetu (np. odłożenie reszty ze stycznia zrobione 2 lutego liczy się do stycznia)
+        ensure_column(conn, table, "budget_ym", "TEXT")
 
     # --- CYKLICZNE ---
     ensure_column(conn, "recurring_payments", "entry_subtype", "TEXT NOT NULL DEFAULT 'regular'")
@@ -540,8 +557,10 @@ def ensure_user_schema(conn: sqlite3.Connection, start_card: float = 0.0, start_
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_date ON transactions(date)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_tx_group ON transactions(linked_group_id)")
 
-    set_setting_in(conn, "schema_version", USER_SCHEMA_VERSION)
-    set_setting_in(conn, "schema_updated_at", stamp)
+    current = conn.execute("SELECT value FROM settings WHERE key = 'schema_version'").fetchone()
+    if not current or str(current[0]) != str(USER_SCHEMA_VERSION):  # data tylko przy zmianie wersji
+        set_setting_in(conn, "schema_version", USER_SCHEMA_VERSION)
+        set_setting_in(conn, "schema_updated_at", stamp)
 
 
 def _seed_default_categories(conn: sqlite3.Connection) -> None:
@@ -631,11 +650,12 @@ def sync_active_month() -> None:
 def reset_user_db_hard() -> None:
     with open_user_db(write=True) as conn:
         for table in ("transactions", "accounts", "categories", "piggy_banks", "recurring_payments", "archive",
-                      "autosave_rules", "envelope_adjustments", "sync_applied", "sync_outbox", "settings"):
+                      "autosave_rules", "envelope_adjustments", "category_budgets", "sync_applied", "sync_outbox",
+                      "settings"):
             conn.execute(f"DROP TABLE IF EXISTS {table}")
     init_user_db(get_active_user_db(), 0.0, 0.0)
 
 
 def list_user_tables() -> List[str]:
     return ["settings", "accounts", "categories", "piggy_banks", "transactions", "archive",
-            "recurring_payments", "autosave_rules", "envelope_adjustments"]
+            "recurring_payments", "autosave_rules", "envelope_adjustments", "category_budgets"]

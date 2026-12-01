@@ -37,7 +37,8 @@ def build(app: Any) -> List[ft.Control]:
                            p.negative if left < 0 else (p.positive if left > 0 else p.muted),
                            f"z planu {money(s['planned'])}"),
                        kpi(p, "Bilans miesiąca", money(s["balance"], signed=True),
-                           p.positive if s["balance"] >= 0 else p.negative)], spacing=10))
+                           p.positive if s["balance"] >= 0 else p.negative,
+                           f"odłożono {money(s['saved'])}" if s.get("saved") else "")], spacing=10))
     out.append(ft.Row([kpi(p, "Wydatki", money(s["expense"]), p.negative if s["expense"] else p.muted,
                            f"przychody {money(s['income'])}"),
                        kpi(p, "Majątek", money(s["net_worth"]), p.text, f"dostępne {money(s['liquid'])}")],

@@ -220,7 +220,7 @@ def test_flexible_envelope_since_and_plan_left(app):
     manage.envelope_sheet(app)
     sheet = app.shown[-1]
     _field(sheet, "Nazwa koperty").value = "Prąd"
-    _field(sheet, "Budżet miesięczny").value = "100"
+    _field(sheet, "Budżet ").value = "100"
     sw = next(c for c in _walk(sheet) if isinstance(c, ft.Switch))
     sw.value = True
     sw.on_change(None)

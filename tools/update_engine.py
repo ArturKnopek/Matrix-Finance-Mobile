@@ -30,6 +30,7 @@ FILES = [
     "src/finance/ledger.py",
     "src/finance/loans.py",
     "src/finance/recurring.py",
+    "src/finance/savings.py",
     "src/finance/storage.py",
     "src/finance/sync.py",
     "src/utils/__init__.py",

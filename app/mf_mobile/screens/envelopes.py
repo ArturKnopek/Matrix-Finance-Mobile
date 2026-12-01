@@ -8,7 +8,7 @@ import flet as ft
 
 from mf_mobile import forms
 from mf_mobile.store import money
-from mf_mobile.ui import amount, bold, card, empty, envelope_title, meter, section, txt
+from mf_mobile.ui import amount, bold, card, empty, envelope_title, meter, secondary_button, section, txt
 
 
 def build(app: Any) -> List[ft.Control]:
@@ -22,9 +22,19 @@ def build(app: Any) -> List[ft.Control]:
                 txt(f"wydano {money(s['spent_all'])}", 12, p.muted)]),
         ft.Row([txt(f"przychody {money(s['income'])}", 12, p.muted, expand=True),
                 txt(f"przydzielono {money(s['budgeted'])}", 12, p.muted)]),
+        *([ft.Row([txt("odłożono na oszczędności", 12, p.muted, expand=True),
+                   bold(money(s["saved"]), 13, p.accent)])] if s.get("saved") else []),
         ft.Row([txt("do rozdysponowania", 12, p.muted, expand=True),
                 bold(money(s["unallocated"]), 13, p.positive if s["unallocated"] >= 0 else p.negative)]),
     ], spacing=6), highlight=True)]
+    actions: List[ft.Control] = []
+    if store.can_manage:
+        from mf_mobile import manage
+
+        actions.append(secondary_button(p, "Plan miesiąca", lambda e: manage.month_plan_sheet(app),
+                                        ft.Icons.EDIT_CALENDAR_OUTLINED))
+    actions.append(secondary_button(p, "Odłóż", lambda e: forms.save_sheet(app), ft.Icons.SAVINGS_OUTLINED))
+    out.append(ft.Row(actions, spacing=10))
     manage_ok = store.can_manage
     if not envs:
         out.append(empty(p, "Brak kopert z budżetem w tym miesiącu.\n" + (
@@ -35,7 +45,8 @@ def build(app: Any) -> List[ft.Control]:
         return out
     out.append(section(p, "Dotknij kopertę: wydatek, korekta, przesunięcie"))
     for e in envs:
-        details = f"budżet {money(e['budget'])}"
+        details = f"budżet {money(e['budget'])}" + {"only": " (tylko w tym m-cu)",
+                                                     "from_here": " (od tego m-ca)"}.get(e.get("budget_scope"), "")
         if e["carried"]:
             details += f" + {money(e['carried'])} z poprz."
         if e["adjustment"]:
@@ -58,7 +69,6 @@ def build(app: Any) -> List[ft.Control]:
 def _no_budget(app: Any, shown: List[Dict[str, Any]]) -> List[ft.Control]:
     """Bez komputera: koperty bez budżetu (dotknij, aby ustawić) i przycisk „Nowa koperta”."""
     from mf_mobile import manage
-    from mf_mobile.ui import secondary_button
 
     p, store = app.p, app.store
     names = {e["name"] for e in shown}

@@ -11,7 +11,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import flet as ft
 
 from mf_mobile.forms import _error, _sheet
-from mf_mobile.store import TYPE_EXPENSE, TYPE_INCOME, money, parse_money, plural, today_iso
+from mf_mobile.store import (TYPE_EXPENSE, TYPE_INCOME, budget_scope_options, month_in, month_label, money,
+                             parse_money, plural, today_iso)
 from mf_mobile.ui import bold, dropdown, field, primary_button, secondary_button, txt
 from src.finance import accounts as acc_api
 from src.finance import loans, recurring
@@ -296,12 +297,16 @@ def close_account_sheet(app: Any, account: Dict[str, Any]) -> None:
 # =============================================================================
 
 def envelope_sheet(app: Any, env: Optional[Dict[str, Any]] = None) -> None:
+    """Koperta: nazwa, budżet w oglądanym miesiącu (tylko w nim / na stałe / wszędzie), elastyczność."""
     p, store = app.p, app.store
     editing = env is not None
+    month_value, month_scope = store.month_budget(env["id"]) if editing else (0.0, "default")
     name = field(p, "Nazwa koperty", (env or {}).get("name", ""), capitalization=ft.TextCapitalization.SENTENCES,
                  autofocus=not editing)
-    budget = field(p, "Budżet miesięczny", _pl(float((env or {}).get("budget") or 0)),
-                   keyboard_type=ft.KeyboardType.NUMBER, suffix=txt("zł", 16, p.muted), text_size=20)
+    budget = field(p, f"Budżet {month_in(store.ym)}", _pl(month_value), keyboard_type=ft.KeyboardType.NUMBER,
+                   suffix=txt("zł", 16, p.muted), text_size=20)
+    scope = dropdown(p, "Zmiana budżetu obowiązuje", budget_scope_options(store.ym),
+                     "only" if month_scope == "only" else "from")
     rollover, r_rollover = toggle(app, "Elastyczna — niewydane pieniądze przechodzą na kolejny miesiąc",
                                   bool((env or {}).get("rollover")))
     since_value = (store.rollover_since(env["id"]) if editing else "") or store.ym
@@ -327,11 +332,12 @@ def envelope_sheet(app: Any, env: Optional[Dict[str, Any]] = None) -> None:
         if rollover.value and not month:
             return _error(app, since, "Podaj miesiąc RRRR-MM, np. 2026-11")
         app.close()
+        chosen = scope.value or "from"
         if editing:
-            app.run_action(lambda: store.update_envelope(env["id"], name.value or "", v, bool(rollover.value), month),
-                           f"{name.value}: budżet {money(v)}")
+            app.run_action(lambda: store.update_envelope(env["id"], name.value or "", v, bool(rollover.value), month,
+                                                         chosen), f"{name.value}: budżet {money(v)}")
         else:
-            app.run_action(lambda: store.add_envelope(name.value or "", v, bool(rollover.value), month),
+            app.run_action(lambda: store.add_envelope(name.value or "", v, bool(rollover.value), month, chosen),
                            f"Nowa koperta {name.value}: {money(v)}")
 
     def delete(e: Any) -> None:
@@ -343,10 +349,75 @@ def envelope_sheet(app: Any, env: Optional[Dict[str, Any]] = None) -> None:
     buttons: List[ft.Control] = [primary_button(p, "Zapisz", save, ft.Icons.CHECK)]
     if editing:
         buttons.append(secondary_button(p, "Usuń", delete, ft.Icons.DELETE_OUTLINE, color=p.negative))
-    app.show(_sheet(app, "Edycja koperty" if editing else "Nowa koperta", [
-        name, budget, r_rollover, since,
-        txt("Budżet to kwota na każdy miesiąc. Elastyczna: np. prąd 100 zł/mies. płacony co 2 miesiące — niewydane "
-            "100 zł przechodzi dalej i w miesiącu płatności masz 200 zł.", 12, p.muted), ft.Row(buttons, spacing=10)]))
+    controls: List[ft.Control] = [name, budget, scope]
+    if month_scope == "only":
+        controls.append(txt(f"{month_in(store.ym).capitalize()} ta koperta ma budżet ustawiony tylko na ten miesiąc.",
+                            12, p.warning))
+    app.show(_sheet(app, "Edycja koperty" if editing else "Nowa koperta", controls + [
+        r_rollover, since,
+        txt("Budżet może być inny w każdym miesiącu: np. Miasto 50 zł, a w miesiącu z zaplanowanym wyjściem 100 zł "
+            "„tylko w tym miesiącu”. „Na stałe” zmienia budżet od tego miesiąca (wcześniejsze bez zmian). "
+            "Elastyczna: np. prąd 100 zł/mies. płacony co 2 miesiące — niewydane 100 zł przechodzi dalej i w miesiącu "
+            "płatności masz 200 zł.", 12, p.muted), ft.Row(buttons, spacing=10)]))
+
+
+def month_plan_sheet(app: Any) -> None:
+    """Plan miesiąca: budżety wszystkich kopert oglądanego miesiąca w jednym oknie."""
+    p, store = app.p, app.store
+    envs = store.month_plan()
+    summary = store.summary()
+    scope = dropdown(p, "Zmiany zapisz", budget_scope_options(store.ym, with_all=False), "only")
+    total = txt("", 14, p.text)
+    fields: Dict[int, ft.TextField] = {}
+
+    def hint(e: Dict[str, Any]) -> str:
+        parts = []
+        if e["budget_scope"] == "only":
+            parts.append(f"tylko w tym miesiącu · zwykle {money(e['usual_budget'])}")
+        elif e["budget_scope"] == "from_here":
+            parts.append("zmiana od tego miesiąca")
+        if e["carried"]:
+            parts.append(f"+ {money(e['carried'])} z poprz.")
+        if e["spent"]:
+            parts.append(f"wydano {money(e['spent'])}")
+        return " · ".join(parts)
+
+    def values() -> Dict[int, Optional[float]]:
+        return {c_id: _num(f.value or "0") for c_id, f in fields.items()}
+
+    def refresh(e: Any = None, update: bool = True) -> None:
+        planned = sum(v for v in values().values() if v and v > 0)
+        free = summary["income"] - summary.get("refunds", 0.0) - planned - summary["adjusted"] - summary["saved"]
+        total.value = (f"Budżety razem {money(planned)} z przychodów {money(summary['income'])} · "
+                       f"do rozdysponowania {money(free)}")
+        total.color = p.negative if free < 0 else p.text
+        if update:
+            total.update()
+
+    controls: List[ft.Control] = [scope]
+    for e in envs:
+        f = field(p, e["name"] + (" (elastyczna)" if e["rollover"] else ""), _pl(e["budget"]),
+                  keyboard_type=ft.KeyboardType.NUMBER, suffix=txt("zł", 14, p.muted), helper=hint(e) or None,
+                  on_change=refresh)
+        fields[e["id"]] = f
+        controls.append(f)
+    refresh(update=False)
+
+    def save(e: Any) -> None:
+        vals = values()
+        for c_id, v in vals.items():
+            if v is None or v < 0:
+                return _error(app, fields[c_id], "Podaj kwotę (0 = bez budżetu)")
+        app.close()
+        app.run_action(lambda: store.save_month_plan({k: float(v or 0) for k, v in vals.items()}, scope.value or "only"),
+                       f"Zapisano plan budżetu {month_in(store.ym)}")
+
+    app.show(_sheet(app, f"Plan budżetu — {month_label(store.ym)}", controls + [
+        total,
+        txt("Wpisz, ile chcesz wydać w tym miesiącu w każdej kopercie (np. Miasto 100 zł, bo planujesz wyjście). "
+            "„Tylko w tym miesiącu” nie zmienia innych miesięcy; „na stałe” obowiązuje od tego miesiąca dalej. "
+            "Wpisanie zwykłej kwoty usuwa zmianę tylko na ten miesiąc.", 12, p.muted),
+        primary_button(p, "Zapisz plan", save, ft.Icons.CHECK)]))
 
 
 # =============================================================================

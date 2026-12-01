@@ -22,6 +22,7 @@ config.configure()
 
 from src.finance import accounts as acc_api  # noqa: E402
 from src.finance import analytics, envelopes as env_api, goals as goals_api, ledger, recurring, storage, sync  # noqa: E402,F401
+from src.finance import savings  # noqa: E402
 from src.utils.parsing import parse_amount  # noqa: E402
 
 PHONE_USER = "telefon"
@@ -44,6 +45,31 @@ MONTHS_PL = ["styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipi
 def month_label(ym: str) -> str:
     y, m = ym.split("-")
     return f"{MONTHS_PL[int(m) - 1].capitalize()} {y}"
+
+
+_MONTHS_IN = ["styczniu", "lutym", "marcu", "kwietniu", "maju", "czerwcu", "lipcu", "sierpniu", "wrześniu",
+              "październiku", "listopadzie", "grudniu"]
+_MONTHS_FROM = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września",
+                "października", "listopada", "grudnia"]
+
+
+def month_in(ym: str) -> str:
+    """„w grudniu 2026” / „we wrześniu 2026”."""
+    y, m = int(ym[:4]), int(ym[5:7])
+    return f"{'we' if m == 9 else 'w'} {_MONTHS_IN[m - 1]} {y}"
+
+
+def month_from(ym: str) -> str:
+    """„od grudnia 2026”."""
+    y, m = int(ym[:4]), int(ym[5:7])
+    return f"od {_MONTHS_FROM[m - 1]} {y}"
+
+
+def budget_scope_options(ym: str, with_all: bool = True) -> List[Tuple[str, str]]:
+    options = [(f"Tylko {month_in(ym)}", "only"), (f"Na stałe — {month_from(ym)}", "from")]
+    if with_all:
+        options.append(("We wszystkich miesiącach (także wstecz)", "all"))
+    return options
 
 
 def plural(n: int, one: str, few: str, many: str) -> str:
@@ -428,6 +454,39 @@ class Store:
     def envelope_move(self, source: str, target: str, amount: float) -> None:
         self._do("envelope.move", {"source": source, "target": target, "ym": self.ym, "amount": round(amount, 2)})
 
+    # ------------------------------------------------------------------ oszczędzanie
+
+    def saving_sources(self) -> List[Dict[str, Any]]:
+        """Konta codzienne (skąd odkładamy) z saldami."""
+        balances = {a["name"]: a["balance"] for a in self.accounts()}
+        return [{"name": name, "balance": balances.get(name, 0.0)} for _, name in savings.saving_sources()]
+
+    def saving_targets(self) -> List[Tuple[str, str]]:
+        """(etykieta, „acc:nazwa” albo „goal:id”) — konta oszczędnościowe/inwestycyjne i cele."""
+        return [(label.split("  (")[0], value) for label, value in savings.saving_targets()]
+
+    def is_saving_transfer(self, source: str, target: str) -> bool:
+        return savings.is_saving_transfer(source, target)
+
+    def save_leftovers(self, source: str, target: str, free: float = 0.0,
+                       parts: Optional[Dict[str, float]] = None) -> float:
+        """Odkłada wolne środki i reszty z kopert (nazwa -> kwota) w oglądanym miesiącu na konto albo cel."""
+        parts = {k: round(float(v), 2) for k, v in (parts or {}).items() if round(float(v or 0), 2)}
+        total = round(float(free or 0) + sum(parts.values()), 2)
+        if total <= 0:
+            raise ValueError("Podaj kwotę do odłożenia.")
+        data: Dict[str, Any] = {"group": sync.new_uid("sav"), "ym": self.ym, "source": source, "free": round(free, 2),
+                                "envelopes": parts, "date": date.today().isoformat(), "note": "", "amount": total}
+        if target.startswith("goal:"):
+            goal = next((g for g in self.goals() if str(g["id"]) == target[5:]), None)
+            if not goal:
+                raise ValueError("Nie ma takiego celu.")
+            data.update(target_kind="goal", goal_id=goal["id"], goal_name=goal["name"])
+        else:
+            data.update(target_kind="account", target=target[4:])
+        self._do("savings.save", data)
+        return total
+
     # ------------------------------------------------------------------ zarządzanie (tryb bez komputera)
 
     @staticmethod
@@ -480,23 +539,59 @@ class Store:
         return acc_api.update_valuation(name, round(value, 2))
 
     @_changes
-    def add_envelope(self, name: str, budget: float, rollover: bool, since: Optional[str] = None) -> None:
+    def add_envelope(self, name: str, budget: float, rollover: bool, since: Optional[str] = None,
+                     scope: Optional[str] = None) -> None:
+        """scope: "only" — budżet tylko w oglądanym miesiącu, "from" — od niego na stałe, None/"all" — wszędzie."""
         name = name.strip()
         if not name:
             raise ValueError("Podaj nazwę koperty.")
-        self._ok(env_api.add_category(name, round(budget, 2), rollover, since or self.ym))
+        self._ok(env_api.add_category(name, round(budget, 2), rollover, since or self.ym, budget_scope=scope,
+                                      month=self.ym))
 
     @_changes
     def update_envelope(self, c_id: int, name: str, budget: float, rollover: bool,
-                        since: Optional[str] = None) -> None:
-        """since — od którego miesiąca reszta przechodzi dalej (RRRR-MM); przy włączaniu domyślnie oglądany."""
+                        since: Optional[str] = None, scope: Optional[str] = None) -> None:
+        """since — od którego miesiąca reszta przechodzi dalej (RRRR-MM); przy włączaniu domyślnie oglądany.
+        scope — zakres zmiany budżetu w oglądanym miesiącu: "only" / "from" / "all" (None: budżet domyślny)."""
         name = name.strip()
         if not name:
             raise ValueError("Podaj nazwę koperty.")
         if rollover and since is None:
             row = env_api.get_category_by_id(c_id)
             since = (row["rollover_since"] if row and int(row["rollover"] or 0) else None) or self.ym
-        self._ok(env_api.update_category(c_id, name, round(budget, 2), rollover, since))
+        self._ok(env_api.update_category(c_id, name, round(budget, 2), rollover, since, budget_scope=scope,
+                                         month=self.ym))
+
+    def month_budget(self, c_id: int) -> Tuple[float, str]:
+        """Budżet koperty w oglądanym miesiącu i jego zakres („only”, „from_here”, „from”, „default”)."""
+        return env_api.budget_for(c_id, self.ym)
+
+    def month_plan(self) -> List[Dict[str, Any]]:
+        """Wszystkie koperty oglądanego miesiąca (do planu budżetów)."""
+        return [e for e in env_api.get_envelope_overview(self.ym)
+                if e["name"] not in (storage.SAVINGS_CATEGORY, storage.INTEREST_CATEGORY)]
+
+    @_changes
+    def save_month_plan(self, values: Dict[int, float], scope: str = "only") -> int:
+        """Zapisuje budżety oglądanego miesiąca (id -> kwota): tylko w nim albo od niego na stałe.
+        Wpisanie zwykłej kwoty usuwa zmianę „tylko w tym miesiącu”. Zwraca liczbę zmienionych kopert."""
+        if scope not in ("only", "from"):
+            raise ValueError("Nieznany zakres zmiany.")
+        changed = 0
+        for e in env_api.get_envelope_overview(self.ym):
+            if e["id"] not in values:
+                continue
+            value = round(float(values[e["id"]]), 2)
+            if value < 0:
+                raise ValueError(f"Niepoprawny budżet koperty {e['name']}.")
+            if abs(value - e["budget"]) < 0.005:
+                continue
+            changed += 1
+            if scope == "only" and e["budget_scope"] == "only" and abs(value - e["usual_budget"]) < 0.005:
+                env_api.clear_month_budget(e["id"], self.ym)
+            else:
+                env_api.set_budget(e["id"], self.ym, value, scope)
+        return changed
 
     def rollover_since(self, c_id: int) -> str:
         row = env_api.get_category_by_id(c_id)
@@ -727,8 +822,10 @@ class Store:
         loans.open_loan("Ekspres na raty", 1500, 10, (today.replace(day=1) - timedelta(days=40)).isoformat(),
                         "Karta", 0.0, category="Raty", day=(today - timedelta(days=45)).isoformat())
         loans.process_due_installments(today)
-        goals_api.update_piggy_bank_balance(1, 1800, "Karta", True)
-        goals_api.update_piggy_bank_balance(2, 4200, "Karta", True)
+        # stan celów jak stan początkowy (bez wpisów w tym miesiącu — nie jest „odłożony” w budżecie)
+        goals_api.update_piggy_bank_balance(1, 1800, "Karta", False)
+        goals_api.update_piggy_bank_balance(2, 4200, "Karta", False)
+        acc_api.transfer_between_accounts("Karta", "Oszczędnościowe", 500, f"{ym}-01", "Odkładanie co miesiąc")
         self.ym = ym
 
     @_changes

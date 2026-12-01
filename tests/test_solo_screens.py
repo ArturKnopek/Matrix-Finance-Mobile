@@ -167,13 +167,13 @@ def test_envelope_and_goal_forms(app):
     store = app.store
     manage.envelope_sheet(app)
     _field(app.shown[-1], "Nazwa koperty").value = "Kawa"
-    _field(app.shown[-1], "Budżet miesięczny").value = "150"
+    _field(app.shown[-1], "Budżet ").value = "150"
     _click(app.shown[-1], "Zapisz")
     env = next(e for e in store.envelopes() if e["name"] == "Kawa")
     assert env["budget"] == 150
     forms.envelope_actions(app, env)
     manage.envelope_sheet(app, env)
-    _field(app.shown[-1], "Budżet miesięczny").value = "200"
+    _field(app.shown[-1], "Budżet ").value = "200"
     _click(app.shown[-1], "Zapisz")
     assert next(e for e in store.envelopes() if e["name"] == "Kawa")["budget"] == 200
     manage.envelope_sheet(app, env)

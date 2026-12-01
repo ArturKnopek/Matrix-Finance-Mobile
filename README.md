@@ -42,7 +42,7 @@ Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, takż
 |---|---|
 | **Pulpit** | do wydania w kopertach, bilans miesiąca, wydatki, majątek; koperty z paskami (zielony → żółty → czerwony), ostatnie wpisy, nadchodzące płatności, cele |
 | **Transakcje** | lista dzień po dniu, wyszukiwanie, filtr (wydatki / dochody / inne), edycja i usuwanie |
-| **Koperty** | ile zostało, wykorzystanie, koperty elastyczne (↻), wydatek z koperty, **korekty** („ustaw zostało”, dołóż, odejmij) i **przesuwanie między kopertami** |
+| **Koperty** | ile zostało, wykorzystanie, koperty elastyczne (↻), wydatek z koperty, **korekty** („ustaw zostało”, dołóż, odejmij), **przesuwanie między kopertami**, **plan miesiąca** (budżet inny w każdym miesiącu: tylko w tym miesiącu albo na stałe) i **odłóż na oszczędności** (wolne środki i reszty z kopert jednym przelewem na konto oszczędnościowe albo cel) |
 | **Konta** | majątek netto, konta wg grup, **przelewy**, **korekta salda**; **kredyty i raty** (grupa Zobowiązania): rata, postęp spłaty, następna rata, nadpłata, „ile zostało” |
 | **Cele** | postęp, plan miesięczny, wpłata / wypłata, korekta stanu |
 | **+** | nowy wydatek/dochód: kwota, koperta (z informacją ile zostało), konto, sklep, data |

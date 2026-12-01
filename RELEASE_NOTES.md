@@ -1,5 +1,18 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.6.0:**
+* **Budżet koperty inny w każdym miesiącu** — np. Miasto zwykle 50 zł, a w miesiącu z zaplanowanym wyjściem 100 zł.
+  Koperty › **Plan miesiąca**: budżety wszystkich kopert oglądanego miesiąca w jednym oknie (z sumą i kwotą do
+  rozdysponowania), zapis „tylko w tym miesiącu” albo „na stałe od tego miesiąca”. W edycji koperty pole „Zmiana budżetu
+  obowiązuje”: tylko w tym miesiącu / na stałe / we wszystkich miesiącach. (Bez komputera; z komputerem budżety ustawiasz
+  w programie na komputer.)
+* **Odłóż na oszczędności** (Koperty › Odłóż albo dotknij kopertę): wolne środki i reszty z kopert jednym przelewem na
+  konto oszczędnościowe albo cel — z kopert znika odłożona kwota, a „do rozdysponowania” maleje. Z koperty elastycznej
+  (↻) możesz odłożyć część — widać, ile przejdzie na kolejny miesiąc. Przelew na konto oszczędnościowe ma pole
+  **„Z koperty”**. Działa też z komputerem (wymagany program na komputer 2.3.7).
+* „Do rozdysponowania” = przychody − budżety − korekty − **odłożone**; zwrot w kopercie wraca do koperty (nie liczy się
+  dwa razy), odsetki z lokaty nie są liczone podwójnie. Silnik zgodny z programem na komputer 2.3.7.
+
 **Nowe w 1.5.2:** **„Do wydania”** = ile zostało z planu na ten miesiąc (plan z kopert: budżety + przeniesione + korekty, minus wydatki; przekroczenia zmniejszają), pod spodem plan. Koperty elastyczne: pole **„Przenoś od miesiąca”** (domyślnie oglądany miesiąc) — np. prąd 100 zł/mies. płacony co 2 miesiące daje 200 zł w miesiącu płatności. Silnik zgodny z programem na komputer 2.3.2.
 
 **Nowe w 1.5.1:** zapis do **OneDrive** działa przez **wskazanie istniejącego pliku** (OneDrive nie pojawia się w oknie
