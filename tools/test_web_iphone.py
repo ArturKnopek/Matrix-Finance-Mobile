@@ -59,14 +59,31 @@ def _box(page, label: str):
         return best; }""", label)
 
 
+def scroll(page, dy: float) -> None:
+    """Przewinięcie listy. Mobilny WebKit nie obsługuje kółka myszy — zdarzenie wysyłamy wtedy z JavaScriptu."""
+    x, y = 200, page.viewport_size["height"] / 2
+    if os.environ.get("MF_JS_WHEEL") != "1":
+        try:
+            page.mouse.move(x, y)
+            page.mouse.wheel(0, dy)
+            return
+        except Exception:
+            pass
+    page.evaluate("""([x, y, dy]) => {
+        const t = document.elementFromPoint(x, y) || document.querySelector('flutter-view') || document.body;
+        t.dispatchEvent(new WheelEvent('wheel', {deltaY: dy, deltaMode: 0, clientX: x, clientY: y,
+                                                 bubbles: true, cancelable: true, composed: true})); }""", [x, y, dy])
+
+
 def tap(page, label: str) -> None:
     box = _box(page, label)
     height = page.viewport_size["height"]
     for _ in range(8):  # element poniżej paska kart albo jeszcze niewczytany — przewiń listę
         if box and box["y"] <= height - 110:
             break
-        page.mouse.move(200, height / 2)
-        page.mouse.wheel(0, min(600, box["y"] - height / 2) if box else 500)
+        if not box and page.get_by_text(label).count():
+            break  # widoczny tekst bez własnego węzła — kliknięcie przez get_by_text
+        scroll(page, min(600, box["y"] - height / 2) if box else 500)
         page.wait_for_timeout(900)
         box = _box(page, label)
     if box:
