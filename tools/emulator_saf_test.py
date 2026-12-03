@@ -251,7 +251,7 @@ def solo_backup() -> None:
     hide_keyboard()
     tap_text(r"^\s*Zapisz\s*$", wait=3, pick="lowest")
     shot("po_zmianie")
-    size3, third = wait_file(lambda st: st[1] > second, 60, "Kopia nie zapisała się sama po zmianie danych")
+    size3, third = wait_file(lambda st: st[1] > second and st[0] > 100, 60, "Kopia nie zapisała się sama po zmianie danych")
     print(f"ZAPIS 4 (sam, po zmianie danych): {size3} B ✓")
     shot("koniec")
     print("TEST ZAPAMIĘTANEGO PLIKU: OK")
@@ -391,7 +391,7 @@ def pc_sync() -> None:
     before = stat(ops_path)
     tap_text(r"^\s*Wróć\s*$", wait=3)
     tap_text(r"^Koperty", wait=3, pick="lowest")
-    tap_text(r"(?m)^\s*Jedzenie\s*$", wait=3, scroll=True)
+    tap_text(r"\bJedzenie\b", wait=3, scroll=True)
     tap_text(r"(?m)^\s*Wydatek z koperty\s*$", wait=3)
     find(r"Nowa transakcja", timeout=20)
     amount = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
@@ -402,8 +402,9 @@ def pc_sync() -> None:
     hide_keyboard()
     shot("pc_wydatek")
     tap_text(r"^\s*Zapisz\s*$", wait=3, pick="lowest", scroll=True)
-    wait_for(lambda: stat(ops_path)[1] > before[1] and stat(ops_path)[0] != before[0], 75,
+    wait_for(lambda: stat(ops_path)[1] > before[1] and stat(ops_path)[0] > before[0], 75,
              "Plik zmian nie zapisał się sam po dodaniu wydatku")
+    time.sleep(3)  # zapis w miejscu: niech się skończy, zanim „komputer” go odczyta
     print(f"ZMIANA zapisana sama: {stat(ops_path)[0]} B ✓")
 
     # komputer przyjmuje zmiany z pliku telefonu
