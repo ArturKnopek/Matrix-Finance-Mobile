@@ -598,18 +598,28 @@ AUTOSAVE_MODES = {"income_percent": "Procent każdego wpływu (np. 10% pensji)",
                   "roundup": "Dopełnij wydatek do pełnej kwoty (reszta odkładana)"}
 
 
-def autosave_sheet(app: Any) -> None:
+def autosave_sheet(app: Any, rule: Optional[Dict[str, Any]] = None, source: Optional[str] = None) -> None:
+    """Nowa reguła odkładania (albo edycja `rule`); `source` — konto wybrane z góry (Konta › Auto-oszczędzanie)."""
     p, store = app.p, app.store
     names = store.account_names()
     liquid = store.account_names(liquid_only=True)
     goals = store.goals()
-    mode = dropdown(p, "Rodzaj", [(label, code) for code, label in AUTOSAVE_MODES.items()], "income_percent")
-    value = field(p, "Ile procent", "10", keyboard_type=ft.KeyboardType.NUMBER, suffix=txt("%", 16, p.muted))
+    rule = rule or {}
+    current_source = rule.get("source_account") or source
+    if current_source and current_source not in liquid:
+        liquid.append(current_source)
+    mode = dropdown(p, "Rodzaj", [(label, code) for code, label in AUTOSAVE_MODES.items()],
+                    rule.get("mode") if rule.get("mode") in AUTOSAVE_MODES else "income_percent")
+    value = field(p, "Ile procent", _pl(float(rule["value"])).replace(",00", "") if rule.get("value") else "10",
+                  keyboard_type=ft.KeyboardType.NUMBER, suffix=txt("%", 16, p.muted))
     source = dropdown(p, "Z konta (wpływy / wydatki na tym koncie)", [(a, a) for a in liquid],
-                      liquid[0] if liquid else None)
+                      current_source or (liquid[0] if liquid else None))
     target_opts = [(f"Cel: {g['name']}", f"goal:{g['id']}") for g in goals] + \
         [(f"Konto: {a}", f"account:{a}") for a in names]
-    target = dropdown(p, "Odkładaj na", target_opts, target_opts[0][1] if target_opts else None)
+    current_target = f"{rule['target_kind']}:{rule['target']}" if rule.get("target_kind") else None
+    if current_target not in {v for _, v in target_opts}:
+        current_target = None
+    target = dropdown(p, "Odkładaj na", target_opts, current_target or (target_opts[0][1] if target_opts else None))
     hint = txt("", 12, p.muted)
 
     def refresh(update: bool = True) -> None:
@@ -638,10 +648,10 @@ def autosave_sheet(app: Any) -> None:
             return
         kind, tgt = target.value.split(":", 1)
         app.close()
-        app.run_action(lambda: store.save_autosave(None, source.value, mode.value, v, kind, tgt),
-                       "Dodano regułę odkładania.")
+        app.run_action(lambda: store.save_autosave(rule.get("id"), source.value, mode.value, v, kind, tgt),
+                       "Zapisano regułę odkładania." if rule else "Dodano regułę odkładania.")
 
-    sheet = _sheet(app, "Automatyczne odkładanie", [mode, value, source, target, hint,
+    sheet = _sheet(app, "Edycja reguły" if rule else "Automatyczne odkładanie", [mode, value, source, target, hint,
                                                     primary_button(p, "Zapisz regułę", save, ft.Icons.CHECK)])
     refresh(update=False)
     app.show(sheet)
@@ -654,8 +664,12 @@ def autosave_actions(app: Any, rule: Dict[str, Any]) -> None:
     def go(fn: Callable) -> Callable:
         return lambda e: (app.close(), fn())
 
+    edit: List[ft.Control] = []
+    if getattr(app, "full", False):  # pełna wersja: edycja reguły jak na komputerze
+        edit = [ft.ListTile(leading=ft.Icon(ft.Icons.EDIT_OUTLINED, color=p.accent), title=txt("Edytuj"),
+                            on_click=go(lambda: autosave_sheet(app, rule)))]
     app.show(_sheet(app, "Reguła odkładania", [
-        txt(rule["text"], 14, p.text), txt(f"› {rule['target_label']}", 13, p.muted),
+        txt(rule["text"], 14, p.text), txt(f"› {rule['target_label']}", 13, p.muted), *edit,
         ft.ListTile(leading=ft.Icon(ft.Icons.PAUSE_CIRCLE_OUTLINE if active else ft.Icons.PLAY_CIRCLE_OUTLINE,
                                     color=p.accent), title=txt("Wstrzymaj" if active else "Wznów"),
                     on_click=go(lambda: app.run_action(lambda: store.toggle_autosave(rule["id"]),

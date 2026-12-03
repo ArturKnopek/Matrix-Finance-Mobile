@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import logging
 import asyncio
+import os
 import traceback
 from typing import Any, Callable, List, Optional
 
 import flet as ft
 
 from mf_mobile import MOBILE_VERSION
+from mf_mobile.full_shell import MORE_TAB, FullShell
 from mf_mobile.store import Store, month_label
 from mf_mobile.theme import Palette, flet_theme, palette
 from mf_mobile.ui import bold, txt
@@ -28,7 +30,7 @@ BACKUP_DELAY = 15  # s — zapis do zapamiętanych plików po serii zmian (kilka
 LOCK_AFTER = 60  # s poza aplikacją, po których wymagany jest PIN
 
 
-class MobileApp:
+class MobileApp(FullShell):
     def __init__(self, page: ft.Page) -> None:
         self.page = page
         self.store = Store()
@@ -44,6 +46,8 @@ class MobileApp:
         from mf_mobile.saved_files import SavedFiles
 
         self.web = is_web()
+        # pełna wersja (iPhone / iPad): wszystkie działy programu na komputer i własny wygląd; Android — prostszy układ
+        self.full = self.web or os.environ.get("MF_FULL") == "1"
         self.files = SavedFiles(self.store, self._new_saf())
         self._sync_lock = asyncio.Lock()
         self.sync_status = ""  # komunikat ostatniego automatycznego zapisu / odczytu
@@ -72,6 +76,8 @@ class MobileApp:
         self.apply_theme(self.store.theme, render=False)
         page.add(self.root)
         page.on_app_lifecycle_state_change = self._on_lifecycle
+        if self.full:
+            page.on_resize = self._on_resize
         if not self.store.has_data:
             self.subpage = "welcome"
         self.render()
@@ -190,6 +196,8 @@ class MobileApp:
         if key != self._screen_key:  # nowy ekran (albo miesiąc) => lista od góry; po zmianie danych pozycja zostaje
             self._screen_key = key
             self._scroll_top = True
+        if self.full:  # ekran blokady / powitalny bez menu bocznego
+            self.root.content = self.body
         if self.locked:
             from mf_mobile.screens import lock
 
@@ -203,6 +211,9 @@ class MobileApp:
             self.page.navigation_bar = None
             self.page.floating_action_button = None
             self.body.controls = welcome.build(self)
+            return
+        if self.full:
+            self._render_full()
             return
         if self.subpage in ("sync", "settings", "recurring", "analysis"):
             from mf_mobile.screens import analysis, backup_screen, recurring_screen
@@ -289,6 +300,9 @@ class MobileApp:
         self.render()
 
     def go_tab(self, index: int) -> None:
+        if self.full and index == MORE_TAB:  # na Androidzie karta 4 to Cele; w pełnej wersji Cele są w „Więcej”
+            self.go_section("goals")
+            return
         self.subpage = None
         self.tab = index
         self.render()
@@ -325,6 +339,9 @@ class MobileApp:
     def confirm(self, title: str, message: str, on_yes: Callable[[], None], yes: str = "Tak",
                 danger: bool = True) -> None:
         p = self.p
+        if self.full and yes == "Usuń" and self.store.skip_delete_confirm:  # opcja: usuwanie bez pytania
+            self.run_action(on_yes)
+            return
 
         def yes_click(e: Any) -> None:
             self.close()

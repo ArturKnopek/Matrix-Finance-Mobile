@@ -42,10 +42,12 @@ def _date_label(iso: str) -> str:
 # =============================================================================
 
 def transaction_sheet(app: Any, tx: Optional[Dict[str, Any]] = None, preset_category: Optional[str] = None,
-                      preset_type: str = TYPE_EXPENSE) -> None:
+                      preset_type: str = TYPE_EXPENSE, preset_date: Optional[str] = None,
+                      preset_account: Optional[str] = None) -> None:
     p, store = app.p, app.store
     editing = tx is not None
-    state = {"type": (tx or {}).get("type") or preset_type, "date": (tx or {}).get("date") or today_iso()}
+    state = {"type": (tx or {}).get("type") or preset_type,
+             "date": (tx or {}).get("date") or preset_date or today_iso()}
 
     kind = ft.SegmentedButton(
         segments=[ft.Segment(value=TYPE_EXPENSE, label=txt("Wydatek"), icon=ft.Icon(ft.Icons.REMOVE)),
@@ -76,7 +78,8 @@ def transaction_sheet(app: Any, tx: Optional[Dict[str, Any]] = None, preset_cate
         accounts.append(tx["account_type"])
     balances = {a["name"]: a["balance"] for a in store.accounts()}
     account = dropdown(p, "Konto", [(f"{a} · {money(balances.get(a, 0))}", a) for a in accounts],
-                       (tx or {}).get("account_type") or (accounts[0] if accounts else None))
+                       (tx or {}).get("account_type") or (preset_account if preset_account in accounts else None)
+                       or (accounts[0] if accounts else None))
     shop = field(p, "Sklep / od kogo", (tx or {}).get("shop") or "", capitalization=ft.TextCapitalization.SENTENCES)
     desc = field(p, "Opis (opcjonalnie)", (tx or {}).get("description") or "")
     account_values = set(accounts)
@@ -389,6 +392,12 @@ def balance_dialog(app: Any, account: Dict[str, Any]) -> None:
         diff.update()
 
     value.on_change = changed
+    quiet = None
+    extra: List[ft.Control] = []
+    if getattr(app, "full", False) and store.can_manage:  # pełna wersja: stan początkowy jak na komputerze
+        quiet = ft.Switch(value=store.opening_mode, active_color=p.accent)
+        extra = [ft.Row([quiet, ft.Container(txt("Bez wpisu w historii (stan początkowy)", 14, p.text), expand=True)],
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER)]
 
     def save(e: Any) -> None:
         v = parse_money(value.value or "")
@@ -398,12 +407,17 @@ def balance_dialog(app: Any, account: Dict[str, Any]) -> None:
         if round(v - current, 2) == 0:
             app.toast("Saldo bez zmian.")
             return
+        if quiet is not None and quiet.value:
+            app.run_action(lambda: store.set_balance_quiet(account["name"], v),
+                           f"{account['name']}: saldo {money(v)} (bez wpisu w historii)")
+            return
         app.run_action(lambda: store.set_balance(account["name"], v), f"Korekta salda {account['name']}: {money(v)}")
 
     app.show(_sheet(app, f"Korekta salda: {account['name']}", [
-        txt(f"Saldo w aplikacji: {money(current)}", 14, p.muted), value, diff,
+        txt(f"Saldo w aplikacji: {money(current)}", 14, p.muted), value, diff, *extra,
         txt("Wpisz saldo z aplikacji banku. Różnica zapisze się jako „Korekta salda” — nie jest wydatkiem "
-            "ani dochodem.", 12, p.muted),
+            "ani dochodem." + (" „Bez wpisu w historii” — tylko ustawia stan (np. przy zakładaniu aplikacji)."
+                               if extra else ""), 12, p.muted),
         primary_button(p, "Zapisz saldo", save, ft.Icons.CHECK)]))
 
 
@@ -472,6 +486,10 @@ def _manage_tiles(app: Any, account: Dict[str, Any], go: Callable) -> List[ft.Co
     """Bez komputera: edycja, wycena (inwestycje) i zamknięcie konta."""
     if not app.store.can_manage:
         return []
+    if getattr(app, "full", False):  # pełna wersja: wszystkie operacje jak na komputerze
+        from mf_mobile import full_forms
+
+        return full_forms.account_tiles(app, account, go)
     from mf_mobile import manage
 
     p = app.p

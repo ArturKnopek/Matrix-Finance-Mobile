@@ -78,7 +78,7 @@ def _autosave(app: Any) -> List[ft.Control]:
             dense=True, content_padding=ft.Padding.symmetric(horizontal=6),
             on_click=lambda e, rule=r: manage.autosave_actions(app, rule)) for r in rules], spacing=0), padding=4))
     else:
-        out.append(txt("Np. 10% każdej pensji od razu na cel albo zaokrąglanie zakupów do 10 zł i odkładanie "
-                       "reszty — dzieje się samo przy każdym wpisie.", 12, p.muted))
+        out.append(txt("Np. 10% każdej pensji albo 10% każdego wydatku od razu na cel, albo dopełnianie zakupów "
+                       "do pełnych 10 zł i odkładanie różnicy — dzieje się samo przy każdym wpisie.", 12, p.muted))
     out.append(secondary_button(p, "Nowa reguła odkładania", lambda e: manage.autosave_sheet(app), ft.Icons.ADD))
     return out

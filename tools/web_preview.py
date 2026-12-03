@@ -3,6 +3,7 @@ Podgląd aplikacji w przeglądarce na komputerze (bez telefonu):
 
     pip install "flet[all]==1.1.3"
     python tools/web_preview.py            # http://127.0.0.1:8550
+    MF_FULL=1 python tools/web_preview.py  # pełna wersja (układ iPhone / iPad)
 
 Dane podglądu trafiają do katalogu .preview_data (nie do danych telefonu ani komputera).
 """

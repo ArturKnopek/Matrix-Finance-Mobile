@@ -1,5 +1,23 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.7.0 — iPhone / iPad: pełna wersja (wszystkie działy programu na komputer, bez komputera):**
+* **Nowy układ na iPhonie** (Android bez zmian): pasek kart *Pulpit · Transakcje · Koperty · Konta · Więcej*, duże
+  tytuły i grupy w stylu iOS, przycisk „Wróć”, miesiąc w pigułce (dotknij — wybór roku i miesiąca). **iPad** w poziomie:
+  menu boczne ze wszystkimi działami.
+* **Więcej**: Cele, **Automaty** (stałe płatności i automatyczne odkładanie), **Kalendarz** (wydatki dzień po dniu,
+  raty, koniec lokat, wpływy; dodawanie wpisu w wybranym dniu), **Raporty** (bilans, efektywność, trend 6 miesięcy,
+  TOP koperty i sklepy, filtr konta; druk / PDF, TXT, CSV miesiąca i całości, **archiwizacja miesiąca**), Analiza i
+  doradca, **Szukaj wszędzie** (transakcje ze wszystkich miesięcy, konta, koperty, cele, płatności), Pomoc.
+* **Transakcje**: filtr koperty i konta (także we wszystkich miesiącach).
+* **Konta jak na komputerze**: wycena (inwestycje), dopisanie odsetek / zysku z podpowiedzią kwoty, wpłata zewnętrzna
+  (IKE/IKZE/PPK), zerwanie lokaty, edycja (nazwa, bank, oprocentowanie, podatek, limit wpłat, wliczanie do majątku,
+  odnawianie lokaty), **zmiana raty, terminu i liczby rat kredytu**, korekta salda bez wpisu w historii.
+* **Ustawienia**: miesiąc roboczy, pomijanie potwierdzenia usuwania, **tryb stanów początkowych** i „Ustaw salda kont
+  i celów…” naraz, eksport raportu TXT i danych JSON, **import transakcji z CSV** (z banku / Excela), wczytanie danych
+  JSON lub kopii .mfx. Reguły automatycznego odkładania można edytować.
+* Czego nie ma na iPhonie (zastępuje to blokada PIN-em i zaszyfrowana kopia): użytkownicy, hasło logowania, szyfrowanie
+  bazy i YubiKey.
+
 **Nowe w 1.6.1:** automatyczne odkładanie — nowy rodzaj **„Procent każdego wydatku”** (np. 10%: zakup za 200 zł odkłada 20 zł na konto oszczędnościowe albo cel); zaokrąglanie nazywa się teraz **„Dopełnij wydatek do pełnej kwoty”** (pole „Dopełniaj do pełnych … zł”). Reguły działają też dla zleceń stałych. Silnik zgodny z programem na komputer 2.3.8.
 
 **Nowe w 1.6.0:**

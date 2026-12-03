@@ -19,9 +19,15 @@ ICONS = {"Wydatek": ft.Icons.SOUTH_EAST, "Dochód": ft.Icons.NORTH_EAST}
 def build(app: Any) -> List[ft.Control]:
     p, store = app.p, app.store
     state = app.view_state.setdefault("transactions", {"search": "", "kind": "all", "all": False})
-    everywhere = bool(state.get("all")) and bool(state["search"])
+    full = getattr(app, "full", False)
+    if full:  # pełna wersja: filtry koperty i konta jak na komputerze
+        state.setdefault("category", "")
+        state.setdefault("account", "")
+    filtered = bool(state.get("category") or state.get("account"))
+    everywhere = bool(state.get("all")) and (bool(state["search"]) or filtered)
     rows = store.transactions(state["search"], state["kind"], limit=300 if everywhere else None,
-                              all_months=everywhere)
+                              all_months=everywhere, category=state.get("category") or None,
+                              account=state.get("account") or None)
 
     search = field(p, "Szukaj (sklep, opis, kwota…)", state["search"], prefix_icon=ft.Icons.SEARCH, dense=True)
 
@@ -38,7 +44,9 @@ def build(app: Any) -> List[ft.Control]:
         on_change=lambda e: (state.update(kind=e.control.selected[0] if e.control.selected else "all"),
                              app.render()))
     out: List[ft.Control] = [search, ft.Row([kinds], scroll=ft.ScrollMode.AUTO)]
-    if state["search"]:
+    if full:
+        out += _filters(app, state)
+    if state["search"] or filtered:
         out.append(ft.Row([
             ft.Switch(value=bool(state.get("all")), active_color=p.accent,
                       on_change=lambda e: (state.update(all=bool(e.control.value)), app.render())),
@@ -49,7 +57,7 @@ def build(app: Any) -> List[ft.Control]:
     out.append(ft.Row([txt(plural(len(rows), "wpis", "wpisy", "wpisów"), 12, p.muted, expand=True),
                        txt(f"wydatki {money(spent)} · dochody {money(earned)}", 12, p.muted)]))
     if not rows:
-        out.append(empty(p, "Brak wpisów. Dodaj wydatek przyciskiem +." if not state["search"]
+        out.append(empty(p, "Brak wpisów. Dodaj wydatek przyciskiem +." if not (state["search"] or filtered)
                          else "Nic nie znaleziono.", ft.Icons.RECEIPT_LONG_OUTLINED))
         return out
     for day, items in groupby(rows, key=lambda t: t["date"][:10]):
@@ -87,3 +95,41 @@ def _open(app: Any, tx: dict) -> None:
         forms.transaction_sheet(app, tx)
     else:
         forms.transaction_details(app, tx)
+
+
+ALL = "__all__"
+
+
+def _filters(app: Any, state: dict) -> List[ft.Control]:
+    """Pełna wersja: filtr koperty i konta (jak na komputerze)."""
+    from mf_mobile.ui import dropdown
+
+    p, store = app.p, app.store
+    cats = store.category_names()
+    accs = store.account_filter_names()
+    if state.get("category") and state["category"] not in cats:
+        cats.append(state["category"])
+    if state.get("account") and state["account"] not in accs:
+        state["account"] = ""
+
+    def pick(key: str) -> Any:
+        def handler(e: Any) -> None:
+            value = e.control.value
+            state[key] = "" if value in (None, ALL) else value
+            app.render()
+        return handler
+
+    cat = dropdown(p, "Koperta", [("Wszystkie koperty", ALL)] + [(c, c) for c in cats], state.get("category") or ALL,
+                   dense=True, enable_filter=True)
+    cat.on_select = pick("category")
+    acc = dropdown(p, "Konto", [("Wszystkie konta", ALL)] + [(a, a) for a in accs], state.get("account") or ALL,
+                   dense=True)
+    acc.on_select = pick("account")
+    out: List[ft.Control] = [ft.Row([cat, acc], spacing=8)]
+    if state.get("category") or state.get("account") or state.get("search") or state.get("kind") != "all":
+        out.append(ft.Row([ft.TextButton(content="Wyczyść filtry", icon=ft.Icons.FILTER_ALT_OFF_OUTLINED,
+                                          style=ft.ButtonStyle(color=p.accent),
+                                          on_click=lambda e: (state.update(search="", kind="all", category="",
+                                                                           account="", all=False), app.render()))],
+                          alignment=ft.MainAxisAlignment.END))
+    return out

@@ -33,7 +33,7 @@ def _short(ym: str) -> str:
 
 def build(app: Any) -> List[ft.Control]:
     p, store = app.p, app.store
-    out: List[ft.Control] = [ft.Row([
+    out: List[ft.Control] = [] if getattr(app, "full", False) else [ft.Row([  # pełna wersja: przełącznik u góry
         ft.IconButton(icon=ft.Icons.CHEVRON_LEFT, icon_color=p.accent, on_click=lambda e: app.shift_month(-1)),
         bold(month_label(store.ym), 16, p.text, text_align=ft.TextAlign.CENTER, expand=True),
         ft.IconButton(icon=ft.Icons.CHEVRON_RIGHT, icon_color=p.accent, on_click=lambda e: app.shift_month(1)),

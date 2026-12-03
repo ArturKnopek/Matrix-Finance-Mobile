@@ -13,7 +13,8 @@ Tryby pracy:
 from __future__ import annotations
 
 import random
-from datetime import date, timedelta
+import re
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from mf_mobile import config
@@ -35,6 +36,7 @@ SET_SENT_COUNT = "local_ops_sent_count"
 SET_MODE = "local_mode"  # "solo" = bez komputera; inaczej — z komputerem
 SET_BACKUP_AT = "local_backup_at"
 SET_BACKUP_DIGEST = "local_backup_digest"
+SET_SKIP_DELETE = "local_skip_delete_confirm"  # pełna wersja: usuwanie bez pytania (jak opcja na komputerze)
 BACKUP_NAME = "MatrixFinance-kopia.mfx"
 
 TYPE_EXPENSE, TYPE_INCOME = ledger.EXPENSE, ledger.INCOME
@@ -200,10 +202,12 @@ class Store:
         return goals_api.goals_overview()
 
     def transactions(self, search: str = "", kind: str = "all", limit: Optional[int] = None,
-                     all_months: bool = False) -> List[Dict[str, Any]]:
+                     all_months: bool = False, category: Optional[str] = None,
+                     account: Optional[str] = None) -> List[Dict[str, Any]]:
         type_filter = {"expense": TYPE_EXPENSE, "income": TYPE_INCOME, "transfer": ledger.TRANSFER}.get(kind)
         rows = ledger.fetch_transactions(search_text=search.strip() or None,
                                          month_filter=None if all_months else self.ym,
+                                         category_filter=category or None, account_filter=account or None,
                                          type_filter=type_filter, limit=limit)
         pending = {op["data"].get("uid") for op in self.pending()}
         out = []
@@ -321,6 +325,177 @@ class Store:
         from src.finance import data_io
 
         return f"MatrixFinance-raport-{self.ym}.html", data_io.build_monthly_report_html(self.ym).encode("utf-8")
+
+    def json_bytes(self) -> Tuple[str, bytes]:
+        """Wszystkie dane w czytelnym JSON (bez szyfrowania) — ten sam format co eksport JSON na komputerze."""
+        import json
+
+        from src.finance import data_io
+
+        payload = json.dumps(data_io.export_data_dict(), ensure_ascii=False, indent=2).encode("utf-8")
+        return f"MatrixFinance-dane-{date.today():%Y-%m-%d}.json", payload
+
+    # ------------------------------------------------------------------ pełna wersja: raporty, kalendarz, szukaj
+
+    def account_filter_names(self) -> List[str]:
+        """Wszystkie konta (także zamknięte) — do filtrów list i raportów."""
+        return [v for _, v in acc_api.get_account_options(active_only=False)]
+
+    def report(self, account: str = "", ym: Optional[str] = None) -> Dict[str, Any]:
+        """Raport miesiąca jak w zakładce Raporty na komputerze (także z archiwum); account="" — wszystkie konta."""
+        import calendar as cal
+
+        ym = ym or self.ym
+
+        def load(month: str) -> List[Dict[str, Any]]:
+            return [dict(t) for t in ledger.get_transactions_by_month(month, include_archive=True)
+                    if not account or t["account_type"] == account]
+
+        def calc(tx: List[Dict[str, Any]]) -> Dict[str, Any]:
+            income = expense = 0.0
+            days, by_cat, by_shop = set(), {}, {}
+            max_exp: Optional[Tuple[float, str, str]] = None
+            for t in tx:
+                amt = float(t.get("amount") or 0.0)
+                if t.get("type") == TYPE_INCOME:
+                    income += amt
+                elif t.get("type") == TYPE_EXPENSE:
+                    expense += amt
+                    day = str(t.get("date") or "")[:10]
+                    days.add(day)
+                    by_cat[t.get("category") or "—"] = by_cat.get(t.get("category") or "—", 0.0) + amt
+                    shop = t.get("shop") or "—"
+                    by_shop[shop] = by_shop.get(shop, 0.0) + amt
+                    if max_exp is None or amt > max_exp[0]:
+                        max_exp = (amt, t.get("shop") or t.get("description") or "—", day)
+            return {"income": round(income, 2), "expense": round(expense, 2), "balance": round(income - expense, 2),
+                    "ratio": (expense / income * 100) if income > 0 else (100.0 if expense else 0.0),
+                    "count": len(tx), "active_days": len(days), "by_cat": by_cat, "by_shop": by_shop,
+                    "max_exp": max_exp}
+
+        stats = calc(load(ym))
+        prev = calc(load(env_api.month_add(ym, -1)))
+        y, m = map(int, ym.split("-"))
+        today = date.today()
+        days = max(1, today.day) if ym == today.strftime("%Y-%m") else cal.monthrange(y, m)[1]
+        stats.update(ym=ym, account=account, daily=stats["expense"] / days,
+                     delta=round(stats["balance"] - prev["balance"], 2),
+                     rate=analytics.savings_rate(stats["income"], stats["expense"]),
+                     trend=analytics.get_trend(6, ym) if not account else [])
+        return stats
+
+    def report_txt(self, account: str = "") -> Tuple[str, bytes]:
+        """Raport miesiąca jako tekst (jak „Raport .TXT” na komputerze)."""
+        s = self.report(account)
+        line = "-" * 60
+
+        def top_lines(data: Dict[str, float]) -> str:
+            top = sorted(data.items(), key=lambda x: x[1], reverse=True)[:6]
+            return "".join(f"  {i}. {k:<30} {money(v):>16}\n" for i, (k, v) in enumerate(top, 1)) or "  (brak)\n"
+
+        rate = "—" if s["rate"] is None else f"{s['rate']:.1f}%".replace(".", ",")
+        content = (
+            f"RAPORT FINANSOWY: {month_label(s['ym'])} | Konto: {account or 'wszystkie'}\n{line}\n"
+            f"Przychody:            {money(s['income']):>18}\n"
+            f"Wydatki:              {money(s['expense']):>18}\n"
+            f"Bilans:               {money(s['balance'], signed=True):>18}\n"
+            f"Zmiana vs poprz. m-c: {money(s['delta'], signed=True):>18}\n"
+            f"Stopa oszczędności:   {rate:>18}\n"
+            f"Średnio dziennie:     {money(s['daily']):>18}\n"
+            f"Dni z wydatkami:      {s['active_days']:>18}\n"
+            f"Liczba wpisów:        {s['count']:>18}\n"
+            f"{line}\nTOP koperty:\n{top_lines(s['by_cat'])}TOP sklepy:\n{top_lines(s['by_shop'])}{line}\n"
+            f"Wygenerowano: {datetime.now():%Y-%m-%d %H:%M}\n")
+        suffix = f"-{account}" if account else ""
+        return f"MatrixFinance-raport-{s['ym']}{suffix}.txt", content.encode("utf-8")
+
+    def calendar(self) -> Dict[int, Any]:
+        """Dni oglądanego miesiąca: wydano, wpłynęło, liczba wpisów, planowane płatności, terminy lokat."""
+        from src.finance import loans
+
+        data = analytics.get_calendar_data(self.ym)
+        try:
+            for acc in loans._active_loans():  # raty kredytów i zakupów na raty (od najbliższej)
+                st = loans.loan_status(acc)
+                if st["finished"] or not st["next_due"]:
+                    continue
+                first = loans._parse(acc["loan_first_due"])
+                left = st["left"] if st["left"] is not None else 600
+                for k in range(max(0, min(left, 600))):
+                    due = loans._add_months(first, st["paid"] + k)
+                    month = due.strftime("%Y-%m")
+                    if month > self.ym:
+                        break
+                    if month == self.ym and due.day in data:
+                        data[due.day].planned.append(f"Rata: {acc['name']} ({float(st['payment'] or 0):.2f})")
+        except Exception:  # kalendarz bez rat jest lepszy niż błąd ekranu
+            pass
+        return data
+
+    def day_entries(self, iso: str) -> List[Dict[str, Any]]:
+        return [ledger.describe_entry(r) for r in ledger.get_transactions_for_day(iso)]
+
+    def search_all(self, query: str, limit: int = 60) -> List[Any]:
+        """Szukaj wszędzie: konta, koperty, cele, stałe płatności i transakcje ze wszystkich miesięcy."""
+        hits = analytics.search_everything(query, limit)
+        for hit in hits:  # zapis polski: 03.12.2026, -81,15 zł, 1 234,56 zł
+            detail = re.sub(r"(?<![\d,.])([+-]?)(\d{1,3}(?: \d{3})+|\d+)\.(\d{2})(?![\d.])(?: zł)?",
+                            lambda m: money(float(f"{m.group(1)}{m.group(2).replace(' ', '')}.{m.group(3)}"),
+                                            signed=bool(m.group(1))), hit.detail)
+            hit.detail = re.sub(r"\b(\d{4})-(\d{2})-(\d{2})\b", r"\3.\2.\1", detail)
+        return hits
+
+    @_changes
+    def archive_month(self) -> int:
+        """Przenosi wpisy oglądanego miesiąca do archiwum (salda i podsumowania bez zmian)."""
+        if not self.local_only:
+            raise ValueError("Archiwizację robisz w programie na komputerze.")
+        return analytics.archive_month(self.ym)
+
+    def archived_count(self) -> int:
+        with storage.open_user_db() as conn:
+            row = conn.execute("SELECT COUNT(*) FROM archive WHERE date LIKE ?", (f"{self.ym}%",)).fetchone()
+        return int(row[0] or 0)
+
+    # ------------------------------------------------------------------ pełna wersja: ustawienia
+
+    @property
+    def skip_delete_confirm(self) -> bool:
+        return self.setting(SET_SKIP_DELETE) == "1"
+
+    def set_skip_delete_confirm(self, value: bool) -> None:
+        self.set_setting(SET_SKIP_DELETE, "1" if value else "0")
+
+    @property
+    def opening_mode(self) -> bool:
+        return acc_api.opening_mode()
+
+    def set_opening_mode(self, value: bool) -> None:
+        acc_api.set_opening_mode(bool(value))
+
+    @_changes
+    def set_opening_balances(self, balances: Dict[str, float], goal_amounts: Dict[int, float]) -> int:
+        """Stany początkowe: salda kont i stany celów bez wpisów w historii (bez komputera)."""
+        if not self.local_only:
+            raise ValueError("Stany początkowe ustawiasz w programie na komputerze.")
+        return acc_api.set_opening_balances(balances, goal_amounts)
+
+    @_changes
+    def import_csv(self, raw: bytes, update_balances: bool = False) -> Tuple[int, List[str]]:
+        """Import wydatków i dochodów z CSV (format eksportu). update_balances=False — tylko historia."""
+        import tempfile
+        from pathlib import Path
+
+        from src.finance import data_io
+
+        if not self.local_only:
+            raise ValueError("Import robisz w programie na komputerze.")
+        names = self.account_names(liquid_only=True) or self.account_names()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "import.csv"
+            path.write_bytes(raw)
+            return data_io.import_transactions_csv(str(path), update_balances,
+                                                   default_account=names[0] if names else "Karta")
 
     # ------------------------------------------------------------------ automatyczne odkładanie
 
@@ -535,8 +710,82 @@ class Store:
         self._ok(acc_api.close_account(name, transfer_to))
 
     @_changes
-    def valuation(self, name: str, value: float) -> float:
-        return acc_api.update_valuation(name, round(value, 2))
+    def valuation(self, name: str, value: float, day: Optional[str] = None, note: str = "") -> float:
+        return acc_api.update_valuation(name, round(value, 2), day, note)
+
+    # pełna wersja — operacje na koncie jak na komputerze (bez komputera)
+
+    def _manage_only(self) -> None:
+        if not self.local_only:
+            raise ValueError("Tę operację robisz w programie na komputerze.")
+
+    @_changes
+    def external_contribution(self, name: str, amount: float, day: Optional[str] = None, note: str = "") -> None:
+        """Wpłata spoza budżetu (np. pracodawca do PPK) — saldo rośnie, budżet bez zmian."""
+        self._manage_only()
+        if amount <= 0:
+            raise ValueError("Kwota musi być większa od zera.")
+        acc_api.external_contribution(name, round(amount, 2), day, note)
+
+    @_changes
+    def record_interest(self, name: str, amount: float, day: Optional[str] = None, note: str = "") -> None:
+        """Odsetki / zysk — dochód w kopercie „Odsetki i zyski”."""
+        self._manage_only()
+        if amount <= 0:
+            raise ValueError("Kwota musi być większa od zera.")
+        acc_api.record_interest(name, round(amount, 2), day, note)
+
+    @staticmethod
+    def interest_suggestion(account: Dict[str, Any]) -> float:
+        """Miesięczne odsetki netto z oprocentowania i podatku (podpowiedź)."""
+        rate, tax = float(account.get("interest_rate") or 0), float(account.get("tax_rate") or 0)
+        return round(max(0.0, float(account.get("balance") or 0)) * rate / 100 / 12 * (1 - tax / 100), 2)
+
+    @_changes
+    def break_deposit(self, name: str) -> str:
+        """Zerwanie lokaty / obligacji przed terminem: kapitał wraca bez odsetek."""
+        self._manage_only()
+        ok, msg = acc_api.break_term_deposit(name)
+        if not ok:
+            raise ValueError(msg)
+        return msg
+
+    @_changes
+    def set_balance_quiet(self, name: str, balance: float) -> float:
+        """Stan początkowy: saldo bez wpisu w historii."""
+        self._manage_only()
+        return acc_api.set_account_balance(name, round(balance, 2), record=False)
+
+    @_changes
+    def update_account_details(self, name: str, new_name: str, **fields: Any) -> None:
+        """Edycja jak na komputerze: bank, oprocentowanie, podatek, limit, majątek, odnawianie, raty."""
+        self._manage_only()
+        if "institution" in fields:
+            fields["institution"] = (fields["institution"] or "").strip() or None
+        self._ok(acc_api.update_account(name, new_name.strip() or name, **fields))
+
+    @_changes
+    def update_loan(self, name: str, installments: int, next_due: str, payment: Optional[float], pay_from: str,
+                    rate: float, category: str = "") -> int:
+        """Kredyt / raty: liczba rat (wszystkich), najbliższa rata, rata, konto spłaty, oprocentowanie."""
+        from src.finance import loans
+
+        self._manage_only()
+        acc = acc_api.get_account(name)
+        if not acc:
+            raise ValueError("Nie ma takiego konta.")
+        st = loans.loan_status(acc)
+        if installments <= st["paid"]:
+            raise ValueError(f"Zapłacono już {st['paid']} rat — liczba rat musi być większa.")
+        if not pay_from:
+            raise ValueError("Wybierz konto, z którego spłacasz raty.")
+        first = acc_api.add_months(datetime.strptime(next_due, "%Y-%m-%d").date(), -st["paid"])
+        remaining = -float(acc["balance"] or 0)
+        self._ok(acc_api.update_account(
+            name, interest_rate=rate, term_months=int(installments), loan_first_due=first.isoformat(),
+            linked_account=pay_from, loan_category=category or acc["loan_category"] or loans.DEFAULT_CATEGORY,
+            loan_installment=payment or loans.annuity_payment(remaining, rate, max(1, installments - st["paid"]))))
+        return self.process_due()[0]
 
     @_changes
     def add_envelope(self, name: str, budget: float, rollover: bool, since: Optional[str] = None,

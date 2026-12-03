@@ -8,6 +8,7 @@ Sprawdza: start aplikacji (Python w przeglądarce), dane przykładowe, przejści
 Teksty na ekranie odczytuje z drzewa dostępności Fluttera (semantics) i wypisuje do logu.
 """
 
+import os
 import sys
 import time
 from pathlib import Path
@@ -46,17 +47,41 @@ def wait_for_text(page, needle: str, timeout: float = 150) -> list:
     raise SystemExit(f"Nie pojawił się tekst „{needle}”. Na ekranie: {texts(page)[:30]}")
 
 
+def _box(page, label: str):
+    """Najmniejszy element, którego etykieta lub tekst zaczyna się od `label` (środek do dotknięcia)."""
+    texts(page)
+    return page.evaluate("""(label) => {
+        const els = Array.from(document.querySelectorAll('flt-semantics, [role=button]'))
+          .filter(e => (e.getAttribute('aria-label') || e.innerText || '').trim().startsWith(label));
+        let best = null;
+        for (const e of els) { const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
+          const a = r.width * r.height; if (!best || a < best.a) best = {a, x: r.x + r.width / 2, y: r.y + r.height / 2}; }
+        return best; }""", label)
+
+
 def tap(page, label: str) -> None:
-    loc = page.locator(f"flt-semantics[aria-label*='{label}'], [role=button][aria-label*='{label}']").first
-    if loc.count() == 0:
-        loc = page.get_by_text(label).first
-    loc.click()
+    box = _box(page, label)
+    height = page.viewport_size["height"]
+    for _ in range(8):  # element poniżej paska kart albo jeszcze niewczytany — przewiń listę
+        if box and box["y"] <= height - 110:
+            break
+        page.mouse.move(200, height / 2)
+        page.mouse.wheel(0, min(600, box["y"] - height / 2) if box else 500)
+        page.wait_for_timeout(900)
+        box = _box(page, label)
+    if box:
+        page.mouse.click(box["x"], box["y"])
+    else:
+        page.get_by_text(label).first.click(force=True)
     page.wait_for_timeout(2500)
 
 
 with sync_playwright() as p:
-    browser = p.webkit.launch()
-    ctx = browser.new_context(**p.devices["iPhone 15"])
+    engine = os.environ.get("MF_BROWSER", "webkit")  # lokalnie bez WebKita: MF_BROWSER=chromium
+    exe = os.environ.get("MF_BROWSER_PATH")  # np. gotowy Chromium w kontenerze
+    browser = getattr(p, engine).launch(**({"executable_path": exe} if exe else {}))
+    device = {k: v for k, v in p.devices["iPhone 15"].items() if engine == "webkit" or k != "default_browser_type"}
+    ctx = browser.new_context(**device)
     page = ctx.new_page()
     def on_console(m) -> None:
         console.append(f"[{m.type}] {m.text}")
@@ -75,15 +100,34 @@ with sync_playwright() as p:
     found = wait_for_text(page, "Do wydania")
     print("PULPIT OK:", [t for t in found if len(t) < 60][:25])
     page.screenshot(path=str(OUT / "2_pulpit.png"))
-    for tab in ("Transakcje", "Koperty", "Konta", "Cele"):
+    for tab in ("Transakcje", "Koperty", "Konta", "Więcej"):
         tap(page, tab)
         page.screenshot(path=str(OUT / f"3_{tab.lower()}.png"))
         print(f"{tab}: {[t for t in texts(page) if len(t) < 60][:12]}")
+    # pełna wersja: działy programu na komputer w „Więcej”
+    # oczekiwane teksty z górnej części ekranu (listy przewijane ładują tylko to, co widać)
+    for section, needle in (("Cele", "Wakacje"), ("Kalendarz", "koniec lokaty"), ("Raporty", "Stopa oszczędności"),
+                            ("Automaty", "Stałe koszty miesięcznie")):
+        tap(page, section)
+        found = wait_for_text(page, needle, 60)
+        print(f"{section.upper()}: {[t for t in found if len(t) < 60][:10]}")
+        page.screenshot(path=str(OUT / f"3_{section.lower()}.png"))
+        tap(page, "Wróć")
+        wait_for_text(page, "PLANOWANIE", 30)
+    tap(page, "Szukaj wszędzie")
+    wait_for_text(page, "Szukam we wszystkich miesiącach", 60)
+    page.keyboard.type("Biedronka")
+    page.keyboard.press("Enter")
+    found = wait_for_text(page, "Wyniki:", 60)
+    print("SZUKAJ WSZĘDZIE:", [t for t in found if len(t) < 60][:8])
+    page.screenshot(path=str(OUT / "3_szukaj.png"))
     tap(page, "Pulpit")
     tap(page, "Analiza i doradca")
     found = wait_for_text(page, "Wydano do dziś")
     print("ANALIZA:", [t for t in found if len(t) < 70][:14])
     page.screenshot(path=str(OUT / "3_analiza.png"))
+    tap(page, "Wróć")
+    wait_for_text(page, "Do wydania", 30)
     # trwałość: ponowne otwarcie strony -> od razu pulpit z danymi (bez ekranu powitalnego)
     page.reload(wait_until="load")
     found = wait_for_text(page, "Do wydania")
@@ -92,7 +136,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT / "4_po_ponownym_otwarciu.png"))
 
     # tryb „Bez komputera” na czystym iPhonie (nowa pamięć przeglądarki)
-    ctx2 = browser.new_context(**p.devices["iPhone 15"])
+    ctx2 = browser.new_context(**device)
     page = ctx2.new_page()
     page.on("console", on_console)
     page.on("pageerror", lambda e: (errors.append(str(e)), console.append(f"[pageerror] {e}")))

@@ -14,6 +14,7 @@ from mf_mobile.ui import bold, card, field, secondary_button, section, txt
 
 
 def build(app: Any) -> List[ft.Control]:
+    from mf_mobile import full_forms
     p, store = app.p, app.store
     out: List[ft.Control] = [section(p, "Motyw kolorów")]
     tiles = []
@@ -81,8 +82,10 @@ def build(app: Any) -> List[ft.Control]:
         sec.append(secondary_button(p, "Ustaw PIN", lambda e: pin_dialog(app), ft.Icons.PIN_OUTLINED))
     out.append(card(p, ft.Column(sec, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)))
 
+    if getattr(app, "full", False):
+        out += _full_sections(app)
     out.append(section(p, "Eksport"))
-    out.append(card(p, ft.Column([
+    exports: List[ft.Control] = [
         txt(f"Transakcje do Excela (CSV) albo raport miesiąca ({month_label(store.ym)}) — do zapisania w Plikach, "
             "wysłania mailem lub wydruku.", 12, p.muted),
         secondary_button(p, "Transakcje miesiąca (CSV)", lambda e: app.page.run_task(export_csv, app, False),
@@ -91,7 +94,28 @@ def build(app: Any) -> List[ft.Control]:
                          ft.Icons.TABLE_CHART_OUTLINED),
         secondary_button(p, "Raport miesiąca (do druku / PDF)", lambda e: app.page.run_task(export_report, app),
                          ft.Icons.PRINT_OUTLINED),
-    ], spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)))
+    ]
+    if getattr(app, "full", False):
+        exports += [
+            secondary_button(p, "Raport miesiąca (.txt)", lambda e: app.page.run_task(full_forms.export_txt, app, ""),
+                             ft.Icons.DESCRIPTION_OUTLINED),
+            secondary_button(p, "Wszystkie dane (JSON, bez szyfrowania)",
+                             lambda e: app.page.run_task(full_forms.export_json, app), ft.Icons.DATA_OBJECT),
+            txt("Zaszyfrowana kopia wszystkich danych (.mfx): Kopia zapasowa.", 12, p.muted),
+        ]
+    out.append(card(p, ft.Column(exports, spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)))
+    if getattr(app, "full", False) and store.can_manage:
+        from mf_mobile.screens.backup_screen import pick_and_restore
+
+        out.append(section(p, "Import"))
+        out.append(card(p, ft.Column([
+            txt("Transakcje z pliku CSV (format eksportu z tej aplikacji lub z komputera) albo komplet danych z "
+                "eksportu JSON / kopii .mfx (zastępuje dane).", 12, p.muted),
+            secondary_button(p, "Import transakcji (CSV)", lambda e: app.page.run_task(full_forms.import_csv, app),
+                             ft.Icons.UPLOAD_FILE),
+            secondary_button(p, "Wczytaj dane (JSON / .mfx)", lambda e: app.page.run_task(pick_and_restore, app),
+                             ft.Icons.RESTORE),
+        ], spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)))
 
     out.append(section(p, "Dane"))
     data_controls: List[ft.Control] = []
@@ -171,6 +195,46 @@ def pin_off_dialog(app: Any) -> None:
         actions=[ft.TextButton(content="Anuluj", on_click=lambda e: app.close()),
                  ft.FilledButton(content="Wyłącz", on_click=off,
                                  style=ft.ButtonStyle(bgcolor=p.negative, color="#000000"))]))
+
+
+def _full_sections(app: Any) -> List[ft.Control]:
+    """Pełna wersja: miesiąc roboczy, opcje, stany początkowe — jak w Ustawieniach na komputerze."""
+    from mf_mobile import full_forms
+    from mf_mobile.ui import ios_group, ios_row, IOS_COLORS
+
+    p, store = app.p, app.store
+    out: List[ft.Control] = []
+
+    def switch(value: bool, on_change: Any) -> ft.Switch:
+        return ft.Switch(value=value, active_color=p.accent, on_change=on_change)
+
+    def set_skip(e: Any) -> None:
+        store.set_skip_delete_confirm(bool(e.control.value))
+        app.toast("Usuwanie bez pytania: włączone." if e.control.value else "Usuwanie z potwierdzeniem.")
+
+    def set_opening(e: Any) -> None:
+        store.set_opening_mode(bool(e.control.value))
+        app.toast("Tryb stanów początkowych włączony: korekty salda domyślnie bez wpisów w historii."
+                  if e.control.value else "Tryb stanów początkowych wyłączony.")
+
+    out += ios_group(p, [
+        ios_row(p, ft.Icons.CALENDAR_MONTH_OUTLINED, f"Miesiąc roboczy: {month_label(store.ym)}",
+                "strzałki przy miesiącu zmieniają go na każdym ekranie", lambda e: full_forms.month_sheet(app),
+                IOS_COLORS["red"]),
+    ], "Miesiąc roboczy")
+    out += ios_group(p, [
+        ios_row(p, ft.Icons.DELETE_SWEEP_OUTLINED, "Pomijaj potwierdzenie usuwania", "", color=IOS_COLORS["gray"],
+                trailing=switch(store.skip_delete_confirm, set_skip), chevron=False),
+    ], "Opcje")
+    if store.can_manage:
+        out += ios_group(p, [
+            ios_row(p, ft.Icons.FLAG_OUTLINED, "Tryb stanów początkowych",
+                    "korekty sald bez wpisów w historii", color=IOS_COLORS["orange"],
+                    trailing=switch(store.opening_mode, set_opening), chevron=False),
+            ios_row(p, ft.Icons.TUNE, "Ustaw salda kont i celów…", "wszystkie naraz, bez historii",
+                    lambda e: full_forms.opening_sheet(app), IOS_COLORS["orange"]),
+        ], "Stan początkowy (przy zakładaniu)")
+    return out
 
 
 async def export_csv(app: Any, whole: bool) -> None:

@@ -115,3 +115,50 @@ def dropdown(p: Palette, label: str, options: List[tuple], value: Optional[str] 
     return ft.Dropdown(label=label, value=value, options=[ft.DropdownOption(key=k, text=t) for t, k in options],
                        border_color=p.border, focused_border_color=p.accent, border_radius=ft.BorderRadius.all(12),
                        expand=True, **kwargs)
+
+
+# =============================================================================
+# Pełna wersja (iPhone): listy grupowane jak w Ustawieniach iOS
+# =============================================================================
+
+def ios_row(p: Palette, icon: Any, title: str, subtitle: str = "", on_click: Optional[Callable] = None,
+            color: Optional[str] = None, trailing: Optional[ft.Control] = None, chevron: bool = True,
+            title_color: Optional[str] = None) -> ft.Container:
+    """Wiersz listy: kolorowa ikonka w zaokrąglonym kwadracie, tytuł, opis i strzałka."""
+    tile = ft.Container(ft.Icon(icon, size=18, color="#FFFFFF" if color else p.on_accent), width=30, height=30,
+                        bgcolor=color or p.accent, border_radius=ft.BorderRadius.all(8),
+                        alignment=ft.Alignment.CENTER)
+    texts: List[ft.Control] = [txt(title, 15, title_color or p.text, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS)]
+    if subtitle:
+        texts.append(txt(subtitle, 12, p.muted, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS))
+    row: List[ft.Control] = [tile, ft.Column(texts, spacing=1, expand=True, tight=True)]
+    if trailing is not None:
+        row.append(trailing)
+    if chevron and on_click is not None:
+        row.append(ft.Icon(ft.Icons.CHEVRON_RIGHT, size=20, color=p.muted))
+    return ft.Container(ft.Row(row, spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                        padding=ft.Padding.symmetric(horizontal=12, vertical=10), on_click=on_click,
+                        ink=on_click is not None)
+
+
+def ios_group(p: Palette, rows: List[ft.Control], title: str = "", footer: str = "") -> List[ft.Control]:
+    """Grupa wierszy w jednej karcie, oddzielonych cienką linią (wcięta pod ikonką)."""
+    items: List[ft.Control] = []
+    for i, r in enumerate(rows):
+        if i:
+            items.append(ft.Container(ft.Divider(height=1, thickness=1, color=p.border),
+                                      padding=ft.Padding.only(left=54)))
+        items.append(r)
+    out: List[ft.Control] = []
+    if title:
+        out.append(ft.Container(txt(title.upper(), 12, p.muted), padding=ft.Padding.only(left=14, top=6)))
+    out.append(ft.Container(ft.Column(items, spacing=0), bgcolor=p.panel, border_radius=ft.BorderRadius.all(14),
+                            border=ft.Border.all(1, p.border), clip_behavior=ft.ClipBehavior.ANTI_ALIAS))
+    if footer:
+        out.append(ft.Container(txt(footer, 12, p.muted), padding=ft.Padding.only(left=14, right=14)))
+    return out
+
+
+# kolory ikon jak w systemie iOS (dobrze widoczne na czarnym tle, niezależne od motywu)
+IOS_COLORS = {"green": "#30B357", "orange": "#E8890C", "blue": "#0A7AFF", "purple": "#A54BD9", "pink": "#E8335A",
+              "teal": "#2AA7C9", "yellow": "#C9A300", "gray": "#6E6E73", "red": "#E5443A", "indigo": "#5856D6"}

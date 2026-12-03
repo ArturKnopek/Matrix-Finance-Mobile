@@ -1,4 +1,4 @@
-# Matrix Finance Mobile (Android)
+# Matrix Finance Mobile (Android, iPhone / iPad)
 
 Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, także bez komputera**. Działa na dwa sposoby:
 
@@ -66,7 +66,10 @@ Aplikacja nie pozwoli wskazać złego pliku (np. danych komputera zamiast pliku 
 
 ## iPhone — wersja przeglądarkowa (bez App Store)
 
-Apple nie pozwala instalować aplikacji spoza App Store bez płatnego konta deweloperskiego, dlatego na iPhone'a jest **ta sama aplikacja w wersji przeglądarkowej** (Python działa w Safari):
+Apple nie pozwala instalować aplikacji spoza App Store bez płatnego konta deweloperskiego, dlatego na iPhone'a jest **aplikacja w wersji przeglądarkowej** (Python działa w Safari). Od 1.7 to **pełna wersja** — ma wszystkie działy programu na komputer i własny układ w stylu iOS (Android zostaje przy dotychczasowym):
+* **Karty:** Pulpit · Transakcje · Koperty · Konta · **Więcej** (Cele, Automaty, Kalendarz, Raporty, Analiza i doradca, Szukaj wszędzie, Kopia / Synchronizacja, Ustawienia, Pomoc). **iPad w poziomie:** menu boczne ze wszystkimi działami.
+* **Jak na komputerze:** raporty z archiwizacją i eksportem (druk/PDF, TXT, CSV), kalendarz, wyszukiwanie we wszystkich miesiącach, filtry transakcji, wycena i odsetki kont, zerwanie lokaty, edycja kredytu (rata, termin, liczba rat), tryb stanów początkowych, import CSV, eksport i wczytanie JSON.
+* Zamiast użytkowników, hasła logowania i YubiKey: **blokada PIN-em** i **zaszyfrowana kopia zapasowa**.
 * **Instalacja:** Safari → https://arturknopek.github.io/Matrix-Finance-Mobile/ → *Udostępnij* → **Do ekranu początkowego**.
 * **Dane** zostają na iPhonie (w pamięci tej aplikacji z ekranu początkowego) i są zapisywane po każdej zmianie.
 * **Synchronizacja z komputerem — ręcznie:** *Pobierz dane z OneDrive* otwiera aplikację **Pliki** (wybierz OneDrive → MatrixFinance → MatrixFinance.mfsync), *Wyślij zmiany do OneDrive* otwiera *Udostępnij* → **Zachowaj w Plikach** → OneDrive → MatrixFinance. (Aplikacja OneDrive musi być zainstalowana — wtedy jest widoczna w Plikach.)
@@ -100,6 +103,7 @@ Pliki są szyfrowane hasłem synchronizacji (AES-128 + HMAC-SHA256, klucz z PBKD
 pip install "flet[all]==1.1.3" pytest
 python -m pytest                 # testy (silnik, synchronizacja z „komputerem”, wszystkie ekrany i formularze)
 python tools/web_preview.py      # podgląd w przeglądarce: http://127.0.0.1:8550
+MF_FULL=1 python tools/web_preview.py   # podgląd pełnej wersji (jak na iPhonie / iPadzie)
 flet build apk                   # APK (Flutter, JDK i Android SDK pobierane automatycznie)
 ```
 
@@ -110,6 +114,7 @@ APK buduje i testuje na emulatorze GitHub Actions (*Actions → Android (APK)*).
 ```
 app/main.py          punkt wejścia (Flet)
 app/mf_mobile/       interfejs: app (nawigacja), store (dane, tryby pracy, kopia), forms (okna operacji),
+                     full_shell + full_forms (pełna wersja — iPhone/iPad: układ iOS, działy z komputera),
                      manage (zakładanie kont / kopert / celów / stałych płatności — tryb bez komputera),
                      screens/ (ekrany), theme, ui, saved_files (zapamiętane pliki — Android),
                      web_storage (dane w przeglądarce — iPhone)
