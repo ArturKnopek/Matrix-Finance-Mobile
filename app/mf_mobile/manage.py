@@ -594,7 +594,8 @@ def summary_text(items: List[Dict[str, Any]]) -> str:
 # =============================================================================
 
 AUTOSAVE_MODES = {"income_percent": "Procent każdego wpływu (np. 10% pensji)",
-                  "roundup": "Zaokrąglanie wydatków (reszta odkładana)"}
+                  "expense_percent": "Procent każdego wydatku (np. 10% zakupów)",
+                  "roundup": "Dopełnij wydatek do pełnej kwoty (reszta odkładana)"}
 
 
 def autosave_sheet(app: Any) -> None:
@@ -613,8 +614,12 @@ def autosave_sheet(app: Any) -> None:
 
     def refresh(update: bool = True) -> None:
         if mode.value == "roundup":
-            value.label, value.suffix = "Zaokrąglaj do pełnych", txt("zł", 16, p.muted)
-            hint.value = "Np. 10 zł: zakup za 23,40 zł → 6,60 zł trafia na oszczędności."
+            value.label, value.suffix = "Dopełniaj do pełnych", txt("zł", 16, p.muted)
+            hint.value = "Np. 10 zł: zakup za 23,40 zł dopełniany do 30 zł → 6,60 zł trafia na oszczędności."
+        elif mode.value == "expense_percent":
+            value.label, value.suffix = "Ile procent", txt("%", 16, p.muted)
+            hint.value = ("Przy każdym wydatku z tego konta część trafia na cel lub konto oszczędnościowe "
+                          "(np. 10%: zakup za 200 zł → 20 zł).")
         else:
             value.label, value.suffix = "Ile procent", txt("%", 16, p.muted)
             hint.value = "Przy każdym dochodzie na tym koncie część od razu trafia na cel lub konto oszczędnościowe."

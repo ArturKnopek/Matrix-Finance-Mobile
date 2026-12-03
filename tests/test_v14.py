@@ -148,10 +148,10 @@ def test_autosave_rules(app):
     mode = _field(sheet, "Rodzaj")
     mode.value = "roundup"
     mode.on_select(None)
-    _field(sheet, "Zaokrąglaj do pełnych").value = "10"
+    _field(sheet, "Dopełniaj do pełnych").value = "10"
     _click(sheet, "Zapisz regułę")
     assert s.autosave_rules()[0]["mode"] == "roundup"
-    assert any("zaokrąglaj" in t.lower() for t in _texts(recurring_screen.build(app)))
+    assert any("dopełniaj" in t.lower() for t in _texts(recurring_screen.build(app)))
 
 
 def test_pin_lock(app):

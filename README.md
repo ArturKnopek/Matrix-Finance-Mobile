@@ -32,7 +32,7 @@ Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, takż
 * **Analiza i doradca** — Pulpit › „Analiza i doradca”: prognoza wydatków do końca miesiąca, trend 6 miesięcy, wydatki wg kopert, najczęstsze sklepy, wskazówki.
 * **Podpowiedzi sklepów** przy dodawaniu wydatku (sklep + koperta + konto jednym dotknięciem).
 * **PIN** — Ustawienia › Bezpieczeństwo (blokada przy starcie i po powrocie do aplikacji).
-* **Automatyczne odkładanie** — Stałe płatności › „Nowa reguła odkładania” (% wpływu, zaokrąglenia).
+* **Automatyczne odkładanie** — Stałe płatności › „Nowa reguła odkładania” (% wpływu, % wydatku, dopełnianie wydatków do pełnej kwoty).
 * **Eksport** — Ustawienia › Eksport: CSV (Excel) i raport miesiąca (druk / PDF).
 * Wyszukiwanie we wszystkich miesiącach.
 

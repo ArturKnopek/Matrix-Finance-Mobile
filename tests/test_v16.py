@@ -190,3 +190,21 @@ def test_saving_from_phone_reaches_pc(tmp_path):
     assert pc_state == phone_state
     assert float(goals.get_all_piggy_banks()[0]["current_amount"]) == 50
     assert len([t for t in ledger.fetch_transactions() if str(t["linked_group_id"] or "").startswith("sav")]) == 3
+
+
+def test_autosave_expense_percent_sheet(app):
+    """Reguła „procent każdego wydatku”: 10% zakupu trafia na konto oszczędnościowe."""
+    store = app.store
+    manage.autosave_sheet(app)
+    sheet = app.shown[-1]
+    mode = _field(sheet, "Rodzaj")
+    mode.value = "expense_percent"
+    mode.on_select(None)
+    _field(sheet, "Ile procent").value = "10"
+    _field(sheet, "Odkładaj na").value = "account:Oszczędnościowe"
+    _click(sheet, "Zapisz regułę")
+    rule = store.autosave_rules()[0]
+    assert rule["mode"] == "expense_percent" and "10% każdego wydatku" in rule["text"]
+    store.add_transaction("Wydatek", 200, "Jedzenie", "Karta", "Lidl")
+    assert {a["name"]: a["balance"] for a in store.accounts()}["Oszczędnościowe"] == 20
+    assert store.summary()["saved"] == 20

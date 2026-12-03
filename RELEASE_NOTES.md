@@ -1,5 +1,7 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.6.1:** automatyczne odkładanie — nowy rodzaj **„Procent każdego wydatku”** (np. 10%: zakup za 200 zł odkłada 20 zł na konto oszczędnościowe albo cel); zaokrąglanie nazywa się teraz **„Dopełnij wydatek do pełnej kwoty”** (pole „Dopełniaj do pełnych … zł”). Reguły działają też dla zleceń stałych. Silnik zgodny z programem na komputer 2.3.8.
+
 **Nowe w 1.6.0:**
 * **Budżet koperty inny w każdym miesiącu** — np. Miasto zwykle 50 zł, a w miesiącu z zaplanowanym wyjściem 100 zł.
   Koperty › **Plan miesiąca**: budżety wszystkich kopert oglądanego miesiąca w jednym oknie (z sumą i kwotą do
