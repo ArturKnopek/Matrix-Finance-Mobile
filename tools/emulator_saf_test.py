@@ -90,10 +90,11 @@ def screen_size() -> tuple:
     return (int(m.group(1)), int(m.group(2))) if m else (1080, 2400)
 
 
-def scroll_down() -> None:
-    """Przewija ekran w dół (elementy poza ekranem nie są widoczne w drzewie dostępności)."""
+def scroll_down(up: bool = False) -> None:
+    """Przewija ekran w dół / w górę (elementy poza ekranem nie są widoczne w drzewie dostępności)."""
     w, h = screen_size()
-    adb("shell", "input", "swipe", str(w // 2), str(int(h * 0.72)), str(w // 2), str(int(h * 0.38)), "400")
+    a, b = (int(h * 0.38), int(h * 0.72)) if up else (int(h * 0.72), int(h * 0.38))
+    adb("shell", "input", "swipe", str(w // 2), str(a), str(w // 2), str(b), "400")
     time.sleep(1.2)
 
 
@@ -102,6 +103,7 @@ def find(pattern: str, timeout: float = 40, where: Optional[str] = None, pick: s
     rx = re.compile(pattern, re.I | re.S)
     end = time.time() + timeout
     seen: List[str] = []
+    tries = 0
     while time.time() < end:
         found = [n for n in nodes() if matches(rx, n) and (where is None or n.get("package") == where)]
         if found:
@@ -109,8 +111,9 @@ def find(pattern: str, timeout: float = 40, where: Optional[str] = None, pick: s
                 return max(found, key=lambda n: center(n)[1])
             return found[0]
         seen = [label(n).strip().replace("\n", " ")[:60] for n in nodes() if label(n).strip()]
-        if scroll:
-            scroll_down()
+        if scroll:  # 4× w dół, potem 6× w górę (element mógł zostać nad widocznym fragmentem)
+            scroll_down(up=(tries % 10) >= 4)
+            tries += 1
         time.sleep(1.5)
     if shoot:
         shot("blad")
@@ -183,7 +186,7 @@ def solo_backup() -> None:
             print("Ekran się nie zmienił — ponawiam dotknięcie „Zacznij — bez komputera”")
     shot("pulpit")
     tap_text(r"^\s*Kopia zapasowa\s*$", wait=3)
-    find(r"Utwórz plik w OneDrive")
+    find(r"Raz wskaż plik kopii|Utwórz plik w OneDrive")
     shot("kopia_zapasowa")
 
     field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
@@ -204,7 +207,7 @@ def solo_backup() -> None:
         save = find(r"^\s*(save|zapisz)\s*$", timeout=20)
     tap(save, 4)
     shot("po_wyborze")
-    find(r"Obecna lokalizacja", timeout=40)
+    find(r"Obecna lokalizacja", timeout=40, scroll=True)
     size, created = wait_file(lambda st: st[0] > 100, 40, "Aplikacja nie zapisała kopii w nowym pliku")
     print(f"ZAPIS 1 (nowy plik w oknie „Zapisz jako”): {size} B ✓")
     shot("zapamietane")
@@ -220,7 +223,7 @@ def solo_backup() -> None:
         tap_text(r"^\s*(downloads|pobrane)\s*$", wait=3)
         entry = find(r"^\s*MatrixFinance-kopia\.mfx\s*$", timeout=20)
     tap(entry, 4)
-    find(r"Obecna lokalizacja", timeout=40)
+    find(r"Obecna lokalizacja", timeout=40, scroll=True)
     size_o, first = wait_file(lambda st: st[1] > created, 40, "Zapis do wskazanego istniejącego pliku nie zadziałał")
     print(f"ZAPIS 2 (wskazany istniejący plik, jak w OneDrive): {size_o} B ✓")
 
@@ -413,14 +416,14 @@ def pc_sync() -> None:
 
     # telefon widzi zmianę czekającą na komputer
     tap(find(r"(?m)^\s*Synchronizacja\s*$", timeout=20), 3)
-    find(r"Czeka na komputer: 1 zmiana", timeout=20)
+    find(r"Czeka na komputer: 1 zmiana", timeout=30, scroll=True)
     shot("pc_czeka")
     # komputer zapisał nowe dane; telefon wczytuje je SAM po powrocie do aplikacji
     push_snapshot(work, first=False)
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     time.sleep(8)
     launch()
-    find(r"Wszystkie zmiany są na komputerze", timeout=90)
+    find(r"Wszystkie zmiany są na komputerze", timeout=90, scroll=True)
     print("TELEFON wczytał dane z komputera sam (po powrocie do aplikacji), zmiana potwierdzona ✓")
     shot("pc_potwierdzone")
     try:  # zrzut ekranu diagnostyki (do artefaktu)
