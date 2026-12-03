@@ -55,6 +55,8 @@ class FullShell:
             return "Kopia zapasowa" if self.store.is_solo else "Synchronizacja"  # type: ignore[attr-defined]
         if key == "more":
             return "Więcej"
+        if key == "diag":
+            return "Diagnostyka"
         return SECTION_INFO.get(key, (key.capitalize(), None, ""))[0]
 
     def current_section(self) -> str:
@@ -77,6 +79,7 @@ class FullShell:
         return keys
 
     def go_section(self, key: str) -> None:
+        self._parent = None
         if key in TAB_SECTIONS:
             self.subpage = None
             self.tab = TAB_SECTIONS.index(key)
@@ -95,9 +98,9 @@ class FullShell:
     # ------------------------------------------------------------------ rysowanie
 
     def _render_full(self) -> None:
-        from mf_mobile.screens import (accounts, analysis, backup_screen, calendar_screen, dashboard, envelopes,
-                                       goals, help_screen, more, recurring_screen, reports, search, settings,
-                                       sync_screen, transactions)
+        from mf_mobile.screens import (accounts, analysis, backup_screen, calendar_screen, dashboard, diag_screen,
+                                       envelopes, goals, help_screen, more, recurring_screen, reports, search,
+                                       settings, sync_screen, transactions)
 
         store = self.store  # type: ignore[attr-defined]
         key = self.current_section()
@@ -110,7 +113,7 @@ class FullShell:
             "accounts": accounts.build, "goals": goals.build, "recurring": recurring_screen.build,
             "calendar": calendar_screen.build, "reports": reports.build, "analysis": analysis.build,
             "search": search.build, "sync": backup_screen.build if store.is_solo else sync_screen.build,
-            "settings": settings.build, "help": help_screen.build, "more": more.build,
+            "settings": settings.build, "help": help_screen.build, "more": more.build, "diag": diag_screen.build,
         }
         top_level = key in TAB_SECTIONS or key == "more" or wide
         title = self.section_title(key)
@@ -161,7 +164,12 @@ class FullShell:
                                                                                          color=p.accent),
                 label=self.section_title(k)) for k in keys])
 
-    def _full_navbar(self) -> ft.CupertinoNavigationBar:
+    @property
+    def ios(self) -> bool:
+        """Wygląd iOS (iPhone / iPad — aplikacja z przeglądarki); Android — pasek i strzałka w stylu Androida."""
+        return bool(getattr(self, "web", False))
+
+    def _full_navbar(self) -> ft.Control:
         p = self.p  # type: ignore[attr-defined]
         items = [(SECTION_INFO[k][0], SECTION_INFO[k][1]) for k in TAB_SECTIONS] + [("Więcej", ft.Icons.MORE_HORIZ)]
         selected = self.tab if not self.subpage else MORE_TAB
@@ -170,9 +178,15 @@ class FullShell:
 
         def change(e: Any) -> None:
             self.subpage = None
+            self._parent = None
             self.tab = int(e.control.selected_index)
             self.render()  # type: ignore[attr-defined]
 
+        if not self.ios:
+            return ft.NavigationBar(
+                selected_index=selected, bgcolor=p.panel, indicator_color=p.accent_deep, on_change=change,
+                destinations=[ft.NavigationBarDestination(icon=icon, selected_icon=ft.Icon(icon, color=p.accent),
+                                                          label=label) for label, icon in items])
         return ft.CupertinoNavigationBar(
             selected_index=selected, bgcolor=p.panel, active_color=p.accent, inactive_color=p.muted, icon_size=26,
             border=ft.Border(top=ft.BorderSide(1, p.border)), on_change=change,
@@ -197,13 +211,16 @@ class FullShell:
                 icon_color=p.warning if badge else p.accent, badge=badge,
                 tooltip=self.section_title("sync"), on_click=lambda e: self.go_section("sync")))
         leading = None
-        if back:
+        if back and self.ios:
             leading = ft.TextButton(content=ft.Row([ft.Icon(ft.Icons.ARROW_BACK_IOS_NEW, size=18, color=p.accent),
                                                     txt("Wróć", 16, p.accent)], spacing=2, tight=True),
                                     on_click=lambda e: self.close_subpage())  # type: ignore[attr-defined]
+        elif back:
+            leading = ft.IconButton(icon=ft.Icons.ARROW_BACK, icon_color=p.text, tooltip="Wróć",
+                                    on_click=lambda e: self.close_subpage())  # type: ignore[attr-defined]
         return ft.AppBar(title=bold(title, 17, p.text) if back else bold("Matrix Finance", 15, p.accent),
-                         center_title=True, bgcolor=p.bg, actions=actions, leading=leading, leading_width=96,
-                         automatically_imply_leading=False)
+                         center_title=self.ios or not back, bgcolor=p.bg, actions=actions, leading=leading,
+                         leading_width=96 if self.ios else 56, automatically_imply_leading=False)
 
     def _large_title(self, title: str) -> ft.Control:
         p = self.p  # type: ignore[attr-defined]

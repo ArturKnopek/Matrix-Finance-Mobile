@@ -1,5 +1,26 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.8.0 — synchronizacja z komputerem jednym przyciskiem (Dysk Google) i pełna wersja na Androidzie:**
+* **Jeden przycisk „Wskaż folder na Dysku Google”** (Synchronizacja): wskazujesz folder synchronizacji raz — dwa
+  systemowe okna, bo Dysk Google na Androidzie pozwala wskazywać pliki, nie foldery: *Otwórz* `MatrixFinance.mfsync`
+  (dane z komputera wczytują się od razu i sprawdzają hasło) → *Zapisz* `telefon-XXXXXX.mfops` w tym samym folderze
+  (okno otwiera się w nim samo). Potem przycisk zmienia się na **„Synchronizuj teraz”**, obok przełącznik
+  **„Automatycznie”**, *Zmień folder* i *Rozłącz*.
+* **Synchronizacja naprawdę automatyczna:** zapis zmian chwilę po każdej zmianie i od razu przy wyjściu z aplikacji;
+  odczyt danych z komputera przy uruchomieniu, **po każdym powrocie do aplikacji** i **co 2 minuty**, gdy jest
+  otwarta. Ręczne „Wyślij zmiany” / „Pobierz dane” na Androidzie usunięte.
+* **Diagnostyka** (Ustawienia › Diagnostyka): dziennik każdego kroku synchronizacji (który plik, ile bajtów, data
+  zmiany w chmurze, uprawnienia, pełny tekst błędów), **Test plików teraz** (zapis próbny, odczyt kontrolny, sprawdzenie
+  hasła) i **Kopiuj / Udostępnij raport** — bez haseł i kwot.
+* **Pełna wersja także na Androidzie** — wszystkie działy jak na iPhonie i na komputerze: pasek *Pulpit · Transakcje ·
+  Koperty · Konta · Więcej* (Cele, Automaty, Kalendarz, Raporty z archiwizacją i eksportem, Analiza i doradca, Szukaj
+  wszędzie, Synchronizacja / Kopia, Ustawienia, Pomoc), wycena i odsetki kont, zerwanie lokaty, edycja kredytu, import
+  CSV, eksport i wczytanie JSON, tryb stanów początkowych. Wygląd w stylu Androida.
+* **Wymagany program na komputer 2.3.9** (Dysk Google wykrywany sam, np. `G:\Mój dysk\MatrixFinance`; diagnostyka
+  folderu w ustawieniach synchronizacji; plik telefonu z dopiskiem „(1)” od Dysku Google zostaje na miejscu).
+* Test na emulatorze przechodzi cały obieg telefon ↔ komputer (połączenie jednym przyciskiem, zmiana na telefonie,
+  przyjęcie przez komputer, automatyczne wczytanie nowych danych po powrocie do aplikacji).
+
 **Nowe w 1.7.0 — iPhone / iPad: pełna wersja (wszystkie działy programu na komputer, bez komputera):**
 * **Nowy układ na iPhonie** (Android bez zmian): pasek kart *Pulpit · Transakcje · Koperty · Konta · Więcej*, duże
   tytuły i grupy w stylu iOS, przycisk „Wróć”, miesiąc w pigułce (dotknij — wybór roku i miesiąca). **iPad** w poziomie:

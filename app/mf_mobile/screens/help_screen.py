@@ -1,4 +1,4 @@
-"""Pełna wersja: Pomoc — gdzie jest każda funkcja programu na komputer i jak działa na iPhonie."""
+"""Pełna wersja: Pomoc — gdzie jest każda funkcja programu na komputer i jak działa na telefonie."""
 
 from __future__ import annotations
 
@@ -54,9 +54,13 @@ FORMS = [
 ]
 
 DIFFERENCES = (
-    "Na komputerze logujesz się hasłem użytkownika (opcjonalnie szyfrowanie bazy i YubiKey). Na iPhonie dane chroni "
-    "blokada iPhone'a, PIN aplikacji i zaszyfrowana kopia zapasowa. Jeden iPhone = jedna osoba (bez listy "
+    "Na komputerze logujesz się hasłem użytkownika (opcjonalnie szyfrowanie bazy i YubiKey). Na telefonie dane chroni "
+    "blokada telefonu, PIN aplikacji i zaszyfrowana kopia zapasowa. Jeden telefon = jedna osoba (bez listy "
     "użytkowników). Wszystko inne działa jak w programie na komputer — także bez komputera.")
+SYNC_HELP = (
+    "Android: Synchronizacja › „Wskaż folder na Dysku Google” (raz) — potem telefon sam zapisuje zmiany i wczytuje "
+    "dane z komputera (po każdej zmianie, przy otwarciu aplikacji, co 2 minuty). iPhone: „Pobierz dane” i „Wyślij "
+    "zmiany” ręcznie. Gdy coś nie działa: Ustawienia › Diagnostyka.")
 
 
 def build(app: Any) -> List[ft.Control]:
@@ -67,7 +71,10 @@ def build(app: Any) -> List[ft.Control]:
         out += ios_group(p, rows, title)
     out += ios_group(p, [ios_row(p, ft.Icons.KEYBOARD_OUTLINED, n, d, color=IOS_COLORS["teal"], chevron=False)
                          for n, d in FORMS], "Formularze")
-    out.append(card(p, ft.Column([bold("iPhone a komputer", 15, p.text), txt(DIFFERENCES, 13, p.muted)],
+    device = "iPhone" if getattr(app, "web", False) else "Telefon"
+    out.append(card(p, ft.Column([bold(f"{device} a komputer", 15, p.text), txt(DIFFERENCES, 13, p.muted)],
+                                 spacing=6)))
+    out.append(card(p, ft.Column([bold("Synchronizacja z komputerem", 15, p.text), txt(SYNC_HELP, 13, p.muted)],
                                  spacing=6)))
     out.append(card(p, ft.Column([
         bold("Dane i kopia", 15, p.text),

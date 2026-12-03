@@ -169,12 +169,14 @@ def test_screens_show_location_and_no_azure(solo):
     # tryb z komputerem
     solo.use_pc_mode()
     texts = _texts(sync_screen.build(app))
-    assert "Wybierz plik z komputera (raz)" in texts and "2. Wskaż plik w OneDrive (raz)" in texts
+    assert "Wskaż folder na Dysku Google" in texts  # Android: jeden przycisk
+    assert "Wyślij zmiany do OneDrive (0)" not in texts and "Pobierz dane z OneDrive (wybierz plik)" not in texts
     assert not any("Azure" in t or "Client ID" in t or "portal.azure" in t for t in texts)
     # iPhone: tylko ręcznie
     app.web = True
     app.files = SavedFiles(solo, None)
-    assert any("Na iPhonie" in t for t in _texts(sync_screen.build(app)))
+    texts = _texts(sync_screen.build(app))
+    assert "Pobierz dane z OneDrive (wybierz plik)" in texts and "Wskaż folder na Dysku Google" not in texts
 
 
 def test_existing_onedrive_file_is_validated(solo):

@@ -15,9 +15,12 @@ Pliki:
 from __future__ import annotations
 
 import hashlib
+import re
+import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
+from mf_mobile import diag
 from src.finance import sync
 
 BACKUP, OPS, SNAPSHOT = "backup", "ops", "snapshot"
@@ -25,6 +28,8 @@ ROLES = (BACKUP, OPS, SNAPSHOT)
 SET_AUTO = "local_files_auto"
 SET_LAST = "local_files_last"
 SET_SNAPSHOT_DIGEST = "local_files_snapshot_digest"
+# stały plik zmian telefonu; „ (1)” dopisuje okno „Zapisz”, gdy plik o tej nazwie już jest (program 2.3.9+ go przyjmie)
+LIVE_OPS = re.compile(r"^telefon-[0-9a-f]{6}( \(\d+\))?\.mfops$")
 PROVIDERS = {
     "com.android.externalstorage.documents": "Pamięć telefonu",
     "com.android.providers.downloads.documents": "Pobrane",
@@ -120,6 +125,29 @@ class SavedFiles:
         """Czy jest choć jeden zapamiętany plik dla obecnego trybu pracy."""
         return self.available and any(self.remembered(r) for r in self.roles_for_mode())
 
+    @property
+    def connected(self) -> bool:
+        """Z komputerem: oba pliki wskazane (dane z komputera + plik zmian telefonu)."""
+        return self.available and self.remembered(SNAPSHOT) and self.remembered(OPS)
+
+    def place(self) -> str:
+        """Miejsce synchronizacji, np. „Dysk Google” (dostawca pliku z danymi komputera)."""
+        role = SNAPSHOT if self.remembered(SNAPSHOT) else (OPS if self.remembered(OPS) else BACKUP)
+        return provider_label(self.store.setting(self._key(role, "authority")))
+
+    async def usable(self, role: str) -> bool:
+        """Czy zapamiętany plik nadal jest dostępny (do ponownego użycia przy zmianie miejsca)."""
+        if not self.remembered(role):
+            return False
+        try:
+            info = await self.saf.info(self.uri(role))
+        except Exception as e:
+            diag.log(self.store, f"{role}: plik niedostępny — {e}")
+            return False
+        ok = bool(info.get("can_read", True)) and (role == SNAPSHOT or bool(info.get("can_write", True)))
+        diag.log(self.store, f"{role}: sprawdzenie — {diag.file_info_text(info)} → {'OK' if ok else 'brak dostępu'}")
+        return ok
+
     # ------------------------------------------------------------------ wybór (raz)
 
     def expected_name(self, role: str) -> str:
@@ -130,7 +158,7 @@ class SavedFiles:
     def warning(self, role: str) -> str:
         return self.store.setting(self._key(role, "warning"))
 
-    async def choose(self, role: str, existing: bool = True) -> bool:
+    async def choose(self, role: str, existing: bool = True, initial_uri: Optional[str] = None) -> bool:
         """Systemowe okno wyboru pliku.
 
         existing=True (domyślnie): wskazanie ISTNIEJĄCEGO pliku — działa z OneDrive (OneDrive nie pojawia się
@@ -139,23 +167,31 @@ class SavedFiles:
         if not self.available:
             raise FilesError("Zapamiętane pliki działają w aplikacji na Androida.")
         writable = role != SNAPSHOT
+        how = "Otwórz" if role == SNAPSHOT or existing else "Zapisz jako"
+        diag.log(self.store, f"{role}: okno „{how}”" + (f" (start w folderze {diag.short_uri(initial_uri)})"
+                                                       if initial_uri else ""))
         if role == SNAPSHOT or existing:
-            info = await self.saf.open_document([], write=writable)
+            info = await self.saf.open_document([], write=writable, initial_uri=initial_uri)
         else:
-            info = await self.saf.create_document(self.expected_name(role), "application/octet-stream")
+            info = await self.saf.create_document(self.expected_name(role), "application/octet-stream",
+                                                  initial_uri=initial_uri)
         if not info:
+            diag.log(self.store, f"{role}: anulowano")
             return False  # anulowano
+        diag.log(self.store, f"{role}: wybrano {diag.file_info_text(info)} · adres {diag.short_uri(info.get('uri'))}")
         name = info.get("name") or ""
         suffix = {BACKUP: ".mfx", OPS: ".mfops", SNAPSHOT: ".mfsync"}[role]
         if name and not name.lower().endswith(suffix):
             await self._release(info.get("uri"))
             what = {BACKUP: "kopii (MatrixFinance-kopia.mfx)", OPS: f"zmian telefonu ({sync.ops_file_name()})",
                     SNAPSHOT: f"danych z komputera ({sync.SNAPSHOT_FILE})"}[role]
+            diag.log(self.store, f"{role}: zła nazwa „{name}” — odrzucono")
             raise FilesError(f"Wybrano „{name}” — to nie jest plik {what}. Nic nie zapamiętano.")
         if writable and existing and info.get("can_write") is False:
             await self._release(info.get("uri"))
-            raise FilesError("Ten plik nie pozwala na zapis z innej aplikacji. W aplikacji OneDrive ustaw folder "
-                             "MatrixFinance „Zawsze zachowuj na tym urządzeniu” i wskaż plik ponownie.")
+            diag.log(self.store, f"{role}: brak prawa zapisu od dostawcy — odrzucono")
+            raise FilesError("Ten plik nie pozwala na zapis z innej aplikacji. Wskaż folder na Dysku Google albo "
+                             "(OneDrive) ustaw folder MatrixFinance „Zawsze zachowuj na tym urządzeniu”.")
         old = self.uri(role)
         if old and old != info.get("uri"):
             await self._release(old)
@@ -167,9 +203,12 @@ class SavedFiles:
         st.set_setting(self._key(role, "error"), "")
         st.set_setting(self._key(role, "ok"), "")
         warn = ""
-        if role == OPS and name and name != sync.ops_file_name():
+        if role == OPS and name and not LIVE_OPS.match(name):
             warn = (f"Nazwa różni się od {sync.ops_file_name()} — komputer po przetworzeniu przeniesie ten plik "
                     "do „przetworzone” i trzeba będzie wskazać go ponownie. Lepiej wskaż plik o dokładnie tej nazwie.")
+        elif role == OPS and name != sync.ops_file_name():
+            warn = (f"Plik „{name}” (inna nazwa niż {sync.ops_file_name()}) — wymaga programu na komputer 2.3.9 lub "
+                    "nowszego (starszy przeniesie go do „przetworzone”).")
         st.set_setting(self._key(role, "warning"), warn)
         if role == SNAPSHOT:
             st.set_setting(SET_SNAPSHOT_DIGEST, "")
@@ -190,23 +229,31 @@ class SavedFiles:
     # ------------------------------------------------------------------ zapis / odczyt bez pytania
 
     async def write(self, role: str, data: bytes) -> None:
+        start = time.monotonic()
         try:
             await self.saf.write(self.uri(role), data)
         except Exception as e:
-            self._fail(role, e)
+            self._fail(role, e, "zapis")
+        diag.log(self.store, f"{role}: zapisano {len(data)} B w {time.monotonic() - start:.1f} s "
+                             f"(sha {hashlib.sha256(data).hexdigest()[:10]}) → {self.label(role)}")
         self.store.set_setting(self._key(role, "ok"), sync.now_iso())
         self.store.set_setting(self._key(role, "error"), "")
 
     async def read(self, role: str) -> bytes:
+        start = time.monotonic()
         try:
             data = await self.saf.read(self.uri(role))
         except Exception as e:
-            self._fail(role, e)
+            self._fail(role, e, "odczyt")
+        raw = bytes(data or b"")
+        diag.log(self.store, f"{role}: odczytano {len(raw)} B w {time.monotonic() - start:.1f} s "
+                             f"(sha {hashlib.sha256(raw).hexdigest()[:10]}) ← {self.label(role)}")
         self.store.set_setting(self._key(role, "ok"), sync.now_iso())
         self.store.set_setting(self._key(role, "error"), "")
-        return bytes(data or b"")
+        return raw
 
-    def _fail(self, role: str, e: Exception) -> None:
+    def _fail(self, role: str, e: Exception, what: str = "") -> None:
+        diag.log(self.store, f"{role}: BŁĄD {what} — {e.__class__.__name__}: {e}")
         text = str(e)
         if "Security" in text or "Permission" in text or "FileNotFound" in text or "not found" in text.lower():
             hint = "brak dostępu do pliku (przeniesiony, usunięty albo uprawnienie wygasło) — wybierz go ponownie"
@@ -224,6 +271,13 @@ class SavedFiles:
         report = FilesReport()
         if not self.available or store.is_demo:
             return report
+        try:
+            return await self._sync(store, report, upload_only, force)
+        except Exception as e:
+            diag.log(store, f"synchronizacja przerwana: {e.__class__.__name__}: {e}")
+            raise
+
+    async def _sync(self, store: Any, report: FilesReport, upload_only: bool, force: bool) -> FilesReport:
         if store.is_solo:
             report.backup = "unchanged"
             if self.remembered(BACKUP) and (force or store.backup_needed):
@@ -234,6 +288,8 @@ class SavedFiles:
             if not store.password:
                 raise FilesError("Ustaw hasło synchronizacji (to samo co na komputerze).")
             pending = store.pending()
+            diag.log(store, f"synchronizacja: zmian do wysłania {len(pending)}"
+                            + (", tylko zapis" if upload_only else "") + (", wymuszona" if force else ""))
             if self.remembered(OPS) and (pending or force):  # force: zapis próbny zaraz po wskazaniu pliku
                 _, data = store.ops_file()
                 await self.write(OPS, data)
@@ -241,21 +297,81 @@ class SavedFiles:
                     store.mark_sent()
                 report.uploaded = len(pending)
             if not upload_only and self.remembered(SNAPSHOT):
-                raw = await self.read(SNAPSHOT)
-                digest = hashlib.sha256(raw).hexdigest()
-                if raw and (force or digest != store.setting(SET_SNAPSHOT_DIGEST)):
-                    result = store.import_snapshot(raw)
-                    store.set_setting(SET_SNAPSHOT_DIGEST, digest)
-                    report.downloaded = True
-                    report.confirmed = result.confirmed
-                    report.rejected = list(result.rejected) + list(result.failed)
-                    report.snapshot_at = result.created_at
+                await self._pull(store, report, force)
         store.set_setting(SET_LAST, sync.now_iso())
         return report
+
+    async def pull(self, force: bool = True) -> FilesReport:
+        """Tylko odczyt danych z komputera (krok 1 łączenia — sprawdza też hasło)."""
+        report = FilesReport()
+        if not self.store.password:
+            raise FilesError("Ustaw hasło synchronizacji (to samo co na komputerze).")
+        await self._pull(self.store, report, force)
+        self.store.set_setting(SET_LAST, sync.now_iso())
+        return report
+
+    async def _pull(self, store: Any, report: FilesReport, force: bool) -> None:
+        raw = await self.read(SNAPSHOT)
+        digest = hashlib.sha256(raw).hexdigest()
+        if not raw:
+            diag.log(store, "dane z komputera: plik PUSTY (jeszcze nie pobrany przez Dysk / OneDrive?)")
+        elif force or digest != store.setting(SET_SNAPSHOT_DIGEST):
+            try:
+                result = store.import_snapshot(raw)
+            except Exception as e:
+                diag.log(store, f"dane z komputera: nie wczytano — {e.__class__.__name__}: {e}")
+                raise
+            store.set_setting(SET_SNAPSHOT_DIGEST, digest)
+            report.downloaded = True
+            report.confirmed = result.confirmed
+            report.rejected = list(result.rejected) + list(result.failed)
+            report.snapshot_at = result.created_at
+            diag.log(store, f"dane z komputera wczytane: z {sync.format_stamp(result.created_at)}, "
+                            f"potwierdzone {result.confirmed}, ponowione {result.replayed}, "
+                            f"odrzucone {len(result.rejected)}, nieudane {len(result.failed)}")
+        else:
+            diag.log(store, "dane z komputera: bez zmian od ostatniego odczytu")
 
     async def restore_bytes(self) -> bytes:
         """Bez komputera: zawartość zapamiętanej kopii (do przywrócenia)."""
         return await self.read(BACKUP)
+
+    async def self_test(self) -> List[str]:
+        """Diagnostyka: zapis próbny pliku zmian / kopii i odczyt kontrolny (czy dostawca naprawdę zapisuje)."""
+        out: List[str] = []
+        store = self.store
+        if not self.available:
+            return ["Zapamiętane pliki działają w aplikacji na Androida."]
+        for role in self.roles_for_mode():
+            title = {BACKUP: "Kopia", OPS: "Plik zmian telefonu", SNAPSHOT: "Dane z komputera"}[role]
+            if not self.remembered(role):
+                out.append(f"{title}: nie wskazano.")
+                continue
+            try:
+                info = await self.saf.info(self.uri(role))
+                out.append(f"{title}: {diag.file_info_text(info)}")
+                diag.log(store, f"test {role}: {diag.file_info_text(info)}")
+                if role == SNAPSHOT:
+                    raw = await self.read(role)
+                    if not raw:
+                        out.append("   odczyt: plik pusty ✗")
+                        continue
+                    try:
+                        sync._decrypt_json(raw, store.password, sync.SNAPSHOT_FORMAT)
+                        out.append(f"   odczyt: {len(raw)} B, hasło pasuje ✓")
+                    except Exception as e:
+                        out.append(f"   odczyt: {len(raw)} B, NIE da się odszyfrować ✗ ({e})")
+                    continue
+                data = store.backup_bytes() if role == BACKUP else store.ops_file()[1]
+                await self.write(role, data)
+                back = await self.read(role)
+                same = hashlib.sha256(back).digest() == hashlib.sha256(data).digest()
+                out.append(f"   zapis {len(data)} B i odczyt kontrolny: {'zgodne ✓' if same else f'RÓŻNE ✗ ({len(back)} B)'}")
+                diag.log(store, f"test {role}: zapis+odczyt {'zgodne' if same else 'RÓŻNE'}")
+            except Exception as e:
+                out.append(f"{title}: błąd — {e}")
+                diag.log(store, f"test {role}: błąd — {e}")
+        return out
 
     async def check(self) -> List[str]:
         """Diagnostyka: co widzi telefon w zapamiętanych plikach (data zmiany, rozmiar, odczyt / zapis)."""

@@ -22,10 +22,14 @@ class SafService extends FletService {
     switch (name) {
       case "create":
         return await _channel.invokeMethod(
-            "create", {"name": a["name"], "mime": a["mime"] ?? "application/octet-stream"});
+            "create", {"name": a["name"], "mime": a["mime"] ?? "application/octet-stream", "initial": a["initial"]});
       case "open":
         return await _channel.invokeMethod(
-            "open", {"mimes": List<String>.from(a["mimes"] ?? const []), "write": a["write"] == true});
+            "open", {
+          "mimes": List<String>.from(a["mimes"] ?? const []),
+          "write": a["write"] == true,
+          "initial": a["initial"]
+        });
       case "write":
         final data = a["data"];
         final Uint8List bytes =

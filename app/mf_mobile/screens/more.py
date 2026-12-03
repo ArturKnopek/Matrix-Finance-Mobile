@@ -1,4 +1,4 @@
-"""Pełna wersja (iPhone): „Więcej” — pozostałe działy programu na komputer i skróty do operacji."""
+"""Pełna wersja (Android, iPhone): „Więcej” — pozostałe działy programu na komputer i skróty do operacji."""
 
 from __future__ import annotations
 
@@ -51,8 +51,12 @@ def build(app: Any) -> List[ft.Control]:
                     IOS_COLORS["purple"]),
         ]
     out += ios_group(p, quick, "Szybkie operacje")
-    sync_desc = "" if store.is_solo else "dane z komputera i zmiany z telefonu przez OneDrive"
-    out += ios_group(p, [row("sync", sync_desc), row("settings"), row("help")], "Aplikacja")
+    sync_desc = "" if store.is_solo else ("dane z komputera i zmiany z telefonu przez OneDrive" if app.web
+                                           else "Dysk Google — automatycznie")
+    out += ios_group(p, [row("sync", sync_desc), row("settings"), row("help"),
+                         ios_row(p, ft.Icons.MEDICAL_INFORMATION_OUTLINED, "Diagnostyka",
+                                 "dziennik synchronizacji, test plików, raport", lambda e: app.open_subpage("diag"),
+                                 IOS_COLORS["gray"])], "Aplikacja")
     out.append(txt("Wszystkie działy programu na komputer — także bez komputera. Dane zostają na tym urządzeniu; "
                    "chroni je zaszyfrowana kopia zapasowa.", 12, p.muted, text_align=ft.TextAlign.CENTER))
     return out

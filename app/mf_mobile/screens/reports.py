@@ -93,7 +93,8 @@ def build(app: Any) -> List[ft.Control]:
 
     out.append(section(p, f"Eksport — {month_label(store.ym)}"))
     rows = [
-        ios_row(p, ft.Icons.PRINT_OUTLINED, "Raport do druku / PDF", "otwórz w Safari › Udostępnij › Drukuj",
+        ios_row(p, ft.Icons.PRINT_OUTLINED, "Raport do druku / PDF",
+                "otwórz w Safari › Udostępnij › Drukuj" if getattr(app, "web", False) else "otwórz › Drukuj / PDF",
                 lambda e: app.page.run_task(full_forms.export_report, app), IOS_COLORS["blue"]),
         ios_row(p, ft.Icons.DESCRIPTION_OUTLINED, "Raport tekstowy (.txt)",
                 "konto: " + (account or "wszystkie"),

@@ -3,7 +3,7 @@
 Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, także bez komputera**. Działa na dwa sposoby:
 
 * **Bez komputera** (od wersji 1.3): telefon jest główną bazą. Zakładasz konta, lokaty, kredyty i raty, koperty z budżetami, cele i stałe płatności; aplikacja sama księguje zlecenia, raty i odsetki z lokat. Dane chroni **zaszyfrowana kopia zapasowa** (OneDrive / Pliki), którą w razie potrzeby wczytasz też w programie na komputer.
-* **Z programem na komputerze [Matrix Finance](https://github.com/ArturKnopek/Matrix-Finance-TUI)**: główna baza na komputerze, telefon do szybkiego dodawania wydatków; dane łączą się przez **zaszyfrowany plik w Twoim OneDrive** (bez żadnego serwera).
+* **Z programem na komputerze [Matrix Finance](https://github.com/ArturKnopek/Matrix-Finance-TUI)**: główna baza na komputerze, telefon do szybkiego dodawania wydatków; dane łączą się przez **zaszyfrowany plik w Twojej chmurze — Dysk Google (Android: jeden przycisk, potem automatycznie) albo OneDrive** (bez żadnego serwera).
 
 > To osobny projekt. Program na komputer (Linux / Windows z instalatorem) jest w repozytorium **Matrix-Finance-TUI**; oba korzystają z tego samego silnika budżetu (salda, koperty, synchronizacja).
 
@@ -49,24 +49,44 @@ Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, takż
 
 Motywy kolorów jak na komputerze (Matrix, Bursztyn, Cyber, Fiolet, Karmazyn, Mono) i dane przykładowe do wypróbowania.
 
-## Automatycznie w OneDrive — plik wskazujesz raz (Android)
+## Synchronizacja z komputerem — Dysk Google, jeden przycisk (Android, od 1.8)
 
-Bez logowania do Microsoft i bez rejestracji: zapisuje **aplikacja OneDrive na telefonie** (systemowe okno plików).
-OneDrive **nie pojawia się w oknie „Zapisz jako”**, ale pojawia się w oknie **„Otwórz”** — dlatego aplikacja zapisuje do
-**istniejącego pliku**, który wskazujesz raz:
+Telefon i komputer używają **tego samego folderu na Dysku Google**. Wskazujesz go raz, potem wszystko dzieje się samo.
 
-1. Zainstaluj aplikację **OneDrive** i zaloguj się. W OneDrive przy folderze **MatrixFinance** wybierz **„Zawsze zachowuj na tym urządzeniu”** (offline) — wtedy zapis z innych aplikacji działa niezawodnie.
-2. **Z komputerem** (*Synchronizacja*, hasło jak na komputerze; program na komputer **2.3.1+**):
-   * **Dane z komputera** → *Wybierz plik z komputera (raz)* → menu (trzy kreski) → OneDrive → MatrixFinance → `MatrixFinance.mfsync`,
-   * **Zmiany z telefonu** → *1. Utwórz plik w OneDrive (Udostępnij)* → OneDrive → MatrixFinance → Prześlij (pomiń, jeśli plik `telefon-XXXXXX.mfops` już tam jest) → *2. Wskaż plik w OneDrive (raz)* → ten plik.
-3. **Bez komputera** (*Kopia zapasowa*): tak samo — *1. Utwórz plik w OneDrive* (`MatrixFinance-kopia.mfx`) → *2. Wskaż plik w OneDrive (raz)*.
-4. Gotowe — widać **„Obecna lokalizacja: OneDrive › …”**; aplikacja zaraz robi zapis próbny, a potem **sama nadpisuje plik po każdej zmianie** (kilka zmian = jeden zapis) i wczytuje dane z komputera przy uruchomieniu.
+1. **Komputer** (Matrix Finance **2.3.9+**): zainstaluj **„Dysk Google na komputer”** (Google Drive for desktop), potem
+   *Ustawienia → Synchronizacja z telefonem* — folder np. `G:\Mój dysk\MatrixFinance` (program wykrywa Dysk Google sam)
+   i hasło. Program zapisuje tam `MatrixFinance.mfsync`.
+2. **Telefon**: *Synchronizacja* (albo „Połącz z programem na komputerze” przy pierwszym uruchomieniu) → to samo hasło →
+   **„Wskaż folder na Dysku Google”**. Dysk Google na Androidzie pozwala wskazywać pliki, nie foldery, dlatego są dwa
+   systemowe okna:
+   * **„Otwórz”** → menu (trzy kreski) → Dysk Google → MatrixFinance → `MatrixFinance.mfsync` (dane wczytują się od razu
+     — to sprawdza też hasło),
+   * **„Zapisz”** → okno otwiera się w tym samym folderze → *Zapisz* (`telefon-XXXXXX.mfops`).
+3. Gotowe — przycisk zmienia się na **„Synchronizuj teraz”**, a przełącznik **„Automatycznie”** jest włączony: telefon
+   zapisuje swoje zmiany chwilę po każdej zmianie i przy wyjściu z aplikacji, a dane z komputera wczytuje przy otwarciu,
+   po powrocie do aplikacji i co 2 minuty. Ręcznego wysyłania i pobierania już nie ma. *Zmień folder* / *Rozłącz* — gdy
+   trzeba.
 
-Aplikacja nie pozwoli wskazać złego pliku (np. danych komputera zamiast pliku zmian). *Sprawdź pliki w OneDrive (diagnostyka)* pokazuje, kiedy plik zmienił się w chmurze, jego rozmiar, czy działa odczyt i zapis oraz ile zmian czeka na potwierdzenie komputera. Inne miejsce (pamięć telefonu, Dysk Google): *Nowy plik w innym miejscu…*.
+**Diagnostyka** (Ustawienia › Diagnostyka): dziennik każdego zapisu i odczytu (rozmiar, data zmiany w chmurze, pełny tekst
+błędów), **Test plików teraz** (zapis próbny + odczyt kontrolny + sprawdzenie hasła) oraz **Kopiuj / Udostępnij raport**
+(bez haseł i kwot) — wystarczy go przesłać, żeby ustalić, gdzie jest problem. Na komputerze: *Ustawienia → Synchronizacja z
+telefonem* pokazuje, co program widzi w folderze (pliki telefonu, ich daty i czy są nowe zmiany).
+
+Test na emulatorze (CI, przy każdej kompilacji APK) przechodzi cały obieg: komputer zapisuje dane → telefon łączy się
+jednym przyciskiem → wydatek na telefonie zapisuje się sam → komputer go przyjmuje → telefon po powrocie do aplikacji sam
+wczytuje nowe dane i zmiana znika z listy „Czeka na komputer”.
+
+### Kopia zapasowa w OneDrive (bez komputera, Android)
+
+OneDrive **nie pojawia się w oknie „Zapisz jako”**, ale pojawia się w oknie **„Otwórz”** — dlatego kopia zapisuje się do
+**istniejącego pliku**, który wskazujesz raz: *Kopia zapasowa* → *1. Utwórz plik w OneDrive* (`MatrixFinance-kopia.mfx`)
+→ *2. Wskaż plik w OneDrive (raz)*. W OneDrive przy folderze **MatrixFinance** wybierz **„Zawsze zachowuj na tym
+urządzeniu”**. Potem kopia **sama nadpisuje plik po każdej zmianie**. Inne miejsce (pamięć telefonu, Dysk Google):
+*Nowy plik w innym miejscu…*.
 
 ## iPhone — wersja przeglądarkowa (bez App Store)
 
-Apple nie pozwala instalować aplikacji spoza App Store bez płatnego konta deweloperskiego, dlatego na iPhone'a jest **aplikacja w wersji przeglądarkowej** (Python działa w Safari). Od 1.7 to **pełna wersja** — ma wszystkie działy programu na komputer i własny układ w stylu iOS (Android zostaje przy dotychczasowym):
+Apple nie pozwala instalować aplikacji spoza App Store bez płatnego konta deweloperskiego, dlatego na iPhone'a jest **aplikacja w wersji przeglądarkowej** (Python działa w Safari). Od 1.7 to **pełna wersja** — ma wszystkie działy programu na komputer i własny układ w stylu iOS (od 1.8 te same działy ma Android, z paskiem w stylu Androida):
 * **Karty:** Pulpit · Transakcje · Koperty · Konta · **Więcej** (Cele, Automaty, Kalendarz, Raporty, Analiza i doradca, Szukaj wszędzie, Kopia / Synchronizacja, Ustawienia, Pomoc). **iPad w poziomie:** menu boczne ze wszystkimi działami.
 * **Jak na komputerze:** raporty z archiwizacją i eksportem (druk/PDF, TXT, CSV), kalendarz, wyszukiwanie we wszystkich miesiącach, filtry transakcji, wycena i odsetki kont, zerwanie lokaty, edycja kredytu (rata, termin, liczba rat), tryb stanów początkowych, import CSV, eksport i wczytanie JSON.
 * Zamiast użytkowników, hasła logowania i YubiKey: **blokada PIN-em** i **zaszyfrowana kopia zapasowa**.
@@ -77,19 +97,22 @@ Apple nie pozwala instalować aplikacji spoza App Store bez płatnego konta dewe
 * **Publikacja strony (jednorazowo, właściciel repozytorium):** Settings → Pages → *Build and deployment* → Source: **GitHub Actions**, potem Actions → „iPhone (wersja webowa)” → *Run workflow*. Każde kolejne uruchomienie (lub tag `v*`) aktualizuje stronę.
 * Alternatywa dla zaawansowanych: wersja natywna przez AltStore/SideStore (darmowe Apple ID, odnawianie co 7 dni) — możliwa, ale wymaga komputera; wersja przeglądarkowa jest prostsza.
 
-## Synchronizacja z komputerem przez OneDrive (ręcznie)
+## Jak działa synchronizacja (iPhone: ręcznie przez OneDrive / Pliki)
 
 ```
  KOMPUTER (baza główna)                          TELEFON
- MatrixFinance.mfsync  ──── OneDrive ────▶  „Pobierz dane z OneDrive”
- (zaszyfrowana migawka danych)                  (komplet danych + Twoje niewysłane zmiany)
+ MatrixFinance.mfsync  ── Dysk Google / OneDrive ──▶  Android: sam (otwarcie, powrót, co 2 min)
+ (zaszyfrowana migawka danych)                          iPhone: „Pobierz dane z OneDrive”
 
- dopisuje zmiany (każdą raz) ◀── OneDrive ──  „Wyślij zmiany do OneDrive”
-                                              telefon-XXXXXX.mfops (zaszyfrowane operacje)
+ dopisuje zmiany (każdą raz) ◀── Dysk Google / OneDrive ──  Android: sam (po każdej zmianie)
+                                                         iPhone: „Wyślij zmiany do OneDrive”
+                                          telefon-XXXXXX.mfops (zaszyfrowane operacje)
 ```
 
+iPhone:
+
 1. **Komputer** (Matrix Finance 2.2.0+): *Ustawienia (9) → Synchronizacja z telefonem → Ustaw synchronizację* — folder w OneDrive (wykrywany automatycznie) i hasło.
-2. **Telefon**: zainstaluj aplikację OneDrive i zaloguj się na to samo konto.
+2. **iPhone**: zainstaluj aplikację OneDrive i zaloguj się na to samo konto.
 3. W aplikacji: *Synchronizacja → Pobierz dane z OneDrive* → OneDrive → `MatrixFinance` → `MatrixFinance.mfsync`, wpisz to samo hasło.
 4. Po zmianach na telefonie: *Wyślij zmiany do OneDrive* → w oknie **Udostępnij** wybierz **OneDrive** → folder `MatrixFinance` → *Prześlij*. Plik trafia prosto do chmury (nie do pamięci telefonu). Komputer dopisze zmiany automatycznie (po zalogowaniu, co 2 minuty, `Ctrl+Y`) i zapisze nową migawkę. Gdyby plik trafił do głównego folderu OneDrive, komputer też go znajdzie.
 

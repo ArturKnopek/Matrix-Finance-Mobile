@@ -125,7 +125,7 @@ jobs:
             echo "== logcat (python/flet) =="; adb logcat -d | grep -iE "python|flet|traceback|error" | tail -60 || true
             adb shell pidof "$BUNDLE_ID" && echo "APLIKACJA DZIAŁA" || (echo "::error::Aplikacja nie działa po uruchomieniu"; exit 1)
             grep -q -E "Matrix Finance|Połącz z komputerem" shots/ui.xml && echo "EKRAN STARTOWY OK" || echo "::warning::Nie znaleziono tekstu ekranu startowego w zrzucie interfejsu"
-            echo "== zapamiętany plik: wybór miejsca raz, potem zapis bez pytania =="
+            echo "== zapamiętane pliki (kopia) i obieg telefon ↔ komputer (Dysk Google: jeden przycisk, potem samo) =="
             python3 tools/emulator_saf_test.py "$BUNDLE_ID" shots || (adb logcat -d | grep -iE "flet|python|saf|FletSaf|AndroidRuntime" | tail -80; exit 1)
       - uses: actions/upload-artifact@v4
         if: always()

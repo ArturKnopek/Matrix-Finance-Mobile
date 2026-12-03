@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.UriPermission;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
@@ -105,6 +106,7 @@ public class FletSafPlugin implements FlutterPlugin, MethodChannel.MethodCallHan
                 if (name != null) {
                     intent.putExtra(Intent.EXTRA_TITLE, name);
                 }
+                putInitial(intent, call.argument("initial"));
                 startPicker(intent, REQ_CREATE, true, result);
                 break;
             }
@@ -117,6 +119,7 @@ public class FletSafPlugin implements FlutterPlugin, MethodChannel.MethodCallHan
                 if (mimes != null && !mimes.isEmpty()) {
                     intent.putExtra(Intent.EXTRA_MIME_TYPES, mimes.toArray(new String[0]));
                 }
+                putInitial(intent, call.argument("initial"));
                 startPicker(intent, REQ_OPEN, write != null && write, result);
                 break;
             }
@@ -170,6 +173,17 @@ public class FletSafPlugin implements FlutterPlugin, MethodChannel.MethodCallHan
             }
             default:
                 result.notImplemented();
+        }
+    }
+
+    /** Okno wyboru otwiera się w folderze wskazanego wcześniej pliku (np. Dysk Google › MatrixFinance). */
+    private static void putInitial(Intent intent, String initial) {
+        if (initial != null && !initial.isEmpty() && Build.VERSION.SDK_INT >= 26) {
+            try {
+                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse(initial));
+            } catch (Exception ignored) {
+                // dostawca bez tej możliwości — okno otworzy się w ostatnim miejscu
+            }
         }
     }
 
@@ -300,6 +314,12 @@ public class FletSafPlugin implements FlutterPlugin, MethodChannel.MethodCallHan
                 if (i >= 0 && !c.isNull(i)) m.put("size", c.getLong(i));
                 i = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED);
                 if (i >= 0 && !c.isNull(i)) m.put("modified", c.getLong(i));
+                i = c.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS);
+                if (i >= 0 && !c.isNull(i)) {
+                    int f = c.getInt(i);
+                    m.put("flags", f);
+                    m.put("supports_write", (f & DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0);
+                }
             }
         } catch (Exception e) {
             m.put("query_error", describe(e));

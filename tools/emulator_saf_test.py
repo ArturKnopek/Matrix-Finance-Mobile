@@ -1,21 +1,33 @@
 """
-Test na emulatorze Androida (GitHub Actions): miejsce kopii wybierane RAZ, potem zapis bez pytania.
+Test na emulatorze Androida (GitHub Actions): zapamiętane pliki i synchronizacja z komputerem.
 
     python3 tools/emulator_saf_test.py pl.matrixfinance.mobile shots/
 
-Steruje aplikacją przez drzewo dostępności (uiautomator — Flutter udostępnia teksty przycisków):
+Steruje aplikacją przez drzewo dostępności (uiautomator — Flutter udostępnia teksty przycisków).
+
+A. Kopia zapasowa (bez komputera) — miejsce wybierane RAZ, potem zapis bez pytania:
   1. „Zacznij — bez komputera” › Kopia zapasowa › hasło,
   2. „Nowy plik w innym miejscu” › okno „Zapisz jako” (Pobrane) › Zapisz — plik niepusty,
-  3. „Wskaż inny plik” › okno „Otwórz” › ten sam plik (jak z OneDrive: istniejący plik z prawem zapisu),
+  3. „Wskaż inny plik” › okno „Otwórz” › ten sam plik (istniejący plik z prawem zapisu),
   4. „Zapisz kopię teraz” — zapis BEZ okna wyboru (plik się zmienia),
   5. zmiana danych (budżet koperty) — kopia zapisuje się SAMA po chwili.
+
+B. Obieg telefon ↔ komputer (jak z Dyskiem Google; „komputer” = ten sam silnik, tools/pc_sim.py):
+  1. komputer zapisuje MatrixFinance.mfsync w folderze (tu: Pobrane w emulatorze),
+  2. telefon: „Połącz z programem na komputerze” › hasło › JEDEN przycisk „Wskaż folder na Dysku Google”
+     › „Otwórz” MatrixFinance.mfsync (dane wczytane od razu) › „Zapisz” telefon-XXXXXX.mfops obok,
+  3. wydatek na telefonie — plik zmian zapisuje się SAM; komputer go przyjmuje (wydatek jest w bazie komputera),
+  4. komputer zapisuje nowe dane — telefon po powrocie do aplikacji wczytuje je SAM i zmiana znika z listy
+     „Czeka na komputer” (bez żadnego ręcznego wysyłania ani pobierania).
 """
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -24,7 +36,11 @@ from typing import Dict, List, Optional
 PKG = sys.argv[1] if len(sys.argv) > 1 else "pl.matrixfinance.mobile"
 OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "shots")
 OUT.mkdir(parents=True, exist_ok=True)
-FILE = "/sdcard/Download/MatrixFinance-kopia.mfx"
+DL = "/sdcard/Download"
+FILE = f"{DL}/MatrixFinance-kopia.mfx"
+SNAP = f"{DL}/MatrixFinance.mfsync"
+PASSWORD = "haslo-sync"
+TOOLS = Path(__file__).resolve().parent
 step_no = 0
 
 
@@ -82,7 +98,7 @@ def scroll_down() -> None:
 
 
 def find(pattern: str, timeout: float = 40, where: Optional[str] = None, pick: str = "first",
-         scroll: bool = False) -> Dict[str, str]:
+         scroll: bool = False, shoot: bool = True) -> Dict[str, str]:
     rx = re.compile(pattern, re.I | re.S)
     end = time.time() + timeout
     seen: List[str] = []
@@ -96,7 +112,8 @@ def find(pattern: str, timeout: float = 40, where: Optional[str] = None, pick: s
         if scroll:
             scroll_down()
         time.sleep(1.5)
-    shot("blad")
+    if shoot:
+        shot("blad")
     raise SystemExit(f"Nie znaleziono „{pattern}”. Na ekranie: {seen[:40]}")
 
 
@@ -146,10 +163,15 @@ def current_package() -> str:
     return m.group(1) if m else ""
 
 
-def main() -> None:
+def launch() -> None:
+    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+
+
+def solo_backup() -> None:
+    print("== A. kopia zapasowa: miejsce wybierane raz ==")
     adb("shell", "rm", "-f", FILE)
     adb("shell", "am", "force-stop", PKG)
-    adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+    launch()
     for attempt in range(3):  # dotknięcie w trakcie uruchamiania Pythona bywa pomijane — wtedy ponawiamy
         tap_text(r"Zacznij — bez komputera", wait=4, timeout=120)
         try:
@@ -230,6 +252,193 @@ def main() -> None:
     print(f"ZAPIS 4 (sam, po zmianie danych): {size3} B ✓")
     shot("koniec")
     print("TEST ZAPAMIĘTANEGO PLIKU: OK")
+
+
+# ---------------------------------------------------------------------------- B. telefon <-> komputer
+
+def pc(work: Path, *args: str) -> dict:
+    """„Program na komputerze” (ten sam silnik) — init / sync na folderze work/folder."""
+    r = subprocess.run([sys.executable, str(TOOLS / "pc_sim.py"), str(work), *args], capture_output=True,
+                       text=True, timeout=120)
+    if r.returncode:
+        raise SystemExit(f"Symulator komputera: błąd\n{r.stdout}\n{r.stderr}")
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    print(f"KOMPUTER: {out['summary']} · przyjęte {out['applied']}, odrzucone {out['rejected']}, "
+          f"pliki {out['processed']}" + (f" · pominięte {out['skipped']}" if out["skipped"] else ""))
+    return out
+
+
+def push_snapshot(work: Path, first: bool) -> None:
+    """Komputer zapisał MatrixFinance.mfsync — w folderze telefonu (za 1. razem nowy plik, potem W MIEJSCU,
+    jak Dysk Google / OneDrive aktualizują istniejący plik)."""
+    src = str(work / "folder" / "MatrixFinance.mfsync")
+    if first:
+        print(adb("push", src, SNAP).strip().splitlines()[-1])
+        adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+            "-d", f"file://{SNAP}")
+        time.sleep(3)
+    else:
+        adb("push", src, "/data/local/tmp/mf.mfsync")
+        adb("shell", f"cat /data/local/tmp/mf.mfsync > {SNAP}")
+    print("komputer → folder:", adb("shell", f"ls -l {SNAP}").strip())
+
+
+def ops_files() -> List[str]:
+    names = adb("shell", f"ls {DL}").split()
+    return [n for n in names if re.match(r"^telefon-[0-9a-f]{6}.*\.mfops$", n)]
+
+
+def stat(path: str) -> tuple:
+    m = re.search(r"(\d+) (\d+)", adb("shell", f"stat -c '%s %Y' {path}"))
+    return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+
+def wait_for(cond, timeout: float, what: str):
+    end = time.time() + timeout
+    while time.time() < end:
+        value = cond()
+        if value:
+            return value
+        time.sleep(2)
+    shot("blad_plik")
+    print(adb("shell", "ls", "-l", DL))
+    raise SystemExit(what)
+
+
+def pick_document(name: str) -> None:
+    """Okno „Otwórz”: plik `name` (Ostatnie, albo menu › Pobrane, albo pamięć urządzenia › Download)."""
+    rx = rf"^\s*{re.escape(name)}\s*$"
+    try:
+        tap(find(rx, timeout=10, shoot=False), 4)
+        return
+    except SystemExit:
+        pass
+    tap_text(r"show roots|pokaż katalogi|pokaż źródła", wait=2)
+    tap_text(r"^\s*(downloads|pobrane)\s*$", wait=3)
+    try:
+        tap(find(rx, timeout=15, shoot=False), 4)
+        return
+    except SystemExit:
+        pass
+    tap_text(r"show roots|pokaż katalogi|pokaż źródła", wait=2)  # pamięć urządzenia (np. „sdk_gphone64_x86_64”)
+    tap(find(r"gphone|^\s*(internal storage|pamięć wewnętrzna)", timeout=10), 3)
+    tap_text(r"^\s*Download\s*$", wait=3)
+    tap(find(rx, timeout=20), 4)
+
+
+def press_save() -> None:
+    """Okno „Zapisz jako”: przycisk Zapisz (gdy nieaktywny — najpierw folder Pobrane)."""
+    save = find(r"^\s*(save|zapisz)\s*$", timeout=30)
+    if save.get("enabled") == "false":
+        tap_text(r"show roots|pokaż katalogi|pokaż źródła", wait=2)
+        tap_text(r"^\s*(downloads|pobrane)\s*$", wait=2)
+        save = find(r"^\s*(save|zapisz)\s*$", timeout=20)
+    tap(save, 5)
+
+
+def pc_sync() -> None:
+    print("== B. obieg telefon ↔ komputer (jeden przycisk, potem samo) ==")
+    work = Path(tempfile.mkdtemp(prefix="mf_komputer_"))
+    pc(work, "init", PASSWORD)
+    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "pm", "clear", PKG)  # świeża instalacja telefonu
+    for name in ops_files():
+        adb("shell", "rm", "-f", f"{DL}/{name}")
+    adb("shell", "rm", "-f", SNAP)
+    push_snapshot(work, first=True)
+    launch()
+    for attempt in range(3):
+        tap_text(r"Połącz z programem na komputerze", wait=4, timeout=150, scroll=True)
+        try:
+            find(r"Wskaż folder na Dysku Google", timeout=30)
+            break
+        except SystemExit:
+            if attempt == 2:
+                raise
+            print("Ekran się nie zmienił — ponawiam dotknięcie „Połącz z programem na komputerze”")
+    shot("pc_polacz")
+    field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
+    if field is None:
+        raise SystemExit("Brak pola hasła synchronizacji")
+    tap(field, 1.5)
+    type_text(PASSWORD)
+    hide_keyboard()
+
+    # JEDEN przycisk: dwa systemowe okna (Dysk Google pozwala wskazywać pliki, nie foldery)
+    tap_text(r"^\s*Wskaż folder na Dysku Google\s*$", wait=3, scroll=True)
+    find(r"Krok 1 z 2", timeout=20)
+    shot("pc_krok1")
+    tap_text(r"^\s*Wskaż plik\s*$", wait=4)
+    print("Okno wyboru:", current_package())
+    pick_document("MatrixFinance.mfsync")
+    find(r"Krok 2 z 2", timeout=60)  # dane z komputera wczytane (hasło pasuje)
+    shot("pc_krok2")
+    tap_text(r"^\s*Zapisz plik zmian\s*$", wait=4)
+    press_save()
+    ops = wait_for(ops_files, 40, "Telefon nie zapisał pliku zmian obok pliku z komputera")[0]
+    ops_path = f"{DL}/{ops}"
+    wait_for(lambda: stat(ops_path)[0] > 50, 40, "Plik zmian jest pusty (zapis próbny nie zadziałał)")
+    find(r"^\s*Synchronizuj teraz\s*$", timeout=40, scroll=True)
+    print(f"POŁĄCZONO jednym przyciskiem: {ops} ({stat(ops_path)[0]} B) ✓")
+    shot("pc_polaczono")
+    if any(re.search(r"Czeka na komputer", label(n)) for n in nodes()):
+        raise SystemExit("Po połączeniu są zmiany czekające — nie powinno ich być")
+
+    # wydatek na telefonie -> plik zmian zapisuje się SAM
+    before = stat(ops_path)
+    tap_text(r"^\s*Wróć\s*$", wait=3)
+    tap_text(r"^Koperty", wait=3, pick="lowest")
+    tap_text(r"(?m)^\s*Jedzenie\s*$", wait=3, scroll=True)
+    tap_text(r"(?m)^\s*Wydatek z koperty\s*$", wait=3)
+    find(r"Nowa transakcja", timeout=20)
+    amount = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
+    if amount is None:
+        raise SystemExit("Brak pola kwoty")
+    tap(amount, 1.5)
+    type_text("37,50")
+    hide_keyboard()
+    shot("pc_wydatek")
+    tap_text(r"^\s*Zapisz\s*$", wait=3, pick="lowest", scroll=True)
+    wait_for(lambda: stat(ops_path)[1] > before[1] and stat(ops_path)[0] != before[0], 75,
+             "Plik zmian nie zapisał się sam po dodaniu wydatku")
+    print(f"ZMIANA zapisana sama: {stat(ops_path)[0]} B ✓")
+
+    # komputer przyjmuje zmiany z pliku telefonu
+    adb("pull", ops_path, str(work / "folder" / ops))
+    got = pc(work, "sync")
+    if got["applied"] < 1 or not any(abs(t["amount"] - 37.5) < 0.001 and t["category"] == "Jedzenie"
+                                     for t in got["transactions"]):
+        raise SystemExit(f"Komputer nie przyjął wydatku z telefonu: {got}")
+    print("KOMPUTER ma wydatek z telefonu (37,50 zł, Jedzenie) ✓")
+
+    # telefon widzi zmianę czekającą na komputer
+    tap(find(r"(?m)^\s*Synchronizacja\s*$", timeout=20), 3)
+    find(r"Czeka na komputer: 1 zmiana", timeout=20)
+    shot("pc_czeka")
+    # komputer zapisał nowe dane; telefon wczytuje je SAM po powrocie do aplikacji
+    push_snapshot(work, first=False)
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(8)
+    launch()
+    find(r"Wszystkie zmiany są na komputerze", timeout=90)
+    print("TELEFON wczytał dane z komputera sam (po powrocie do aplikacji), zmiana potwierdzona ✓")
+    shot("pc_potwierdzone")
+    try:  # zrzut ekranu diagnostyki (do artefaktu)
+        tap_text(r"^\s*Wróć\s*$", wait=3)
+        tap_text(r"^Więcej", wait=3, pick="lowest")
+        tap_text(r"^\s*Diagnostyka", wait=3, scroll=True)
+        shot("pc_diagnostyka")
+    except SystemExit as e:
+        print("(bez zrzutu diagnostyki)", e)
+    print("TEST OBIEGU TELEFON ↔ KOMPUTER: OK")
+
+
+def main() -> None:
+    which = sys.argv[3] if len(sys.argv) > 3 else "all"
+    if which in ("all", "backup"):
+        solo_backup()
+    if which in ("all", "pc"):
+        pc_sync()
 
 
 if __name__ == "__main__":

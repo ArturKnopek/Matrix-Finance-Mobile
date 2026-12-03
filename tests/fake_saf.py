@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 ONEDRIVE = "com.microsoft.skydrive.content.StorageAccessProvider"
+GDRIVE = "com.google.android.apps.docs.storage"
 
 
 class FakeSaf:
@@ -14,6 +15,9 @@ class FakeSaf:
         self.can_write = True  # dostawca pozwala na trwały zapis
         self.released: list = []
         self.writes = 0
+        self.authority = ONEDRIVE
+        self.initial_uri = None
+        self.created: list = []
 
     @staticmethod
     def uri_for(name: str) -> str:
@@ -25,17 +29,19 @@ class FakeSaf:
         return uri
 
     def _info(self, uri: str) -> dict:
-        return {"uri": uri, "name": uri.rsplit("%2F", 1)[-1], "authority": ONEDRIVE, "persisted": self.persist,
+        return {"uri": uri, "name": uri.rsplit("%2F", 1)[-1], "authority": self.authority, "persisted": self.persist,
                 "can_read": True, "can_write": self.can_write}
 
-    async def create_document(self, name: str, mime: str = "application/octet-stream"):
+    async def create_document(self, name: str, mime: str = "application/octet-stream", initial_uri=None):
+        self.initial_uri = initial_uri
         if self.cancel:
             return None
         uri = self.uri_for(name)
         self.files.setdefault(uri, b"")
+        self.created.append(name)
         return self._info(uri)
 
-    async def open_document(self, mimes=None, write=False):
+    async def open_document(self, mimes=None, write=False, initial_uri=None):
         if self.cancel or not self.open_uri:
             return None
         return self._info(self.open_uri)

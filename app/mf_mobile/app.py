@@ -27,6 +27,8 @@ TABS = [
 ]
 MONTH_TABS = {0, 1, 2}  # ekrany zależne od miesiąca
 BACKUP_DELAY = 15  # s — zapis do zapamiętanych plików po serii zmian (kilka zmian = jeden zapis)
+SYNC_EVERY = 120  # s — z komputerem: odczyt danych z komputera i zapis zmian, gdy aplikacja jest na ekranie
+RESUME_SYNC_AFTER = 5  # s poza aplikacją, po których przy powrocie od razu synchronizujemy
 LOCK_AFTER = 60  # s poza aplikacją, po których wymagany jest PIN
 
 
@@ -46,8 +48,9 @@ class MobileApp(FullShell):
         from mf_mobile.saved_files import SavedFiles
 
         self.web = is_web()
-        # pełna wersja (iPhone / iPad): wszystkie działy programu na komputer i własny wygląd; Android — prostszy układ
-        self.full = self.web or os.environ.get("MF_FULL") == "1"
+        # pełna wersja (wszystkie działy programu na komputer): iPhone / iPad i Android; MF_FULL=0 — dawny prosty układ
+        self.full = self.web or os.environ.get("MF_FULL", "1") != "0"
+        self._parent: Optional[str] = None  # podstrona, do której wraca „Wróć” (np. Diagnostyka › Synchronizacja)
         self.files = SavedFiles(self.store, self._new_saf())
         self._sync_lock = asyncio.Lock()
         self.sync_status = ""  # komunikat ostatniego automatycznego zapisu / odczytu
@@ -82,7 +85,24 @@ class MobileApp(FullShell):
             self.subpage = "welcome"
         self.render()
         if self.can_auto_sync():
+            self._diag("start aplikacji — synchronizacja")
             self.background_sync(upload_only=False, quiet=True)
+        if not self.web and self.files.available:
+            page.run_task(self._sync_loop)
+
+    def _diag(self, text: str) -> None:
+        from mf_mobile import diag
+
+        diag.log(self.store, text)
+
+    async def _sync_loop(self) -> None:
+        """Z komputerem: co 2 minuty (gdy aplikacja jest na ekranie) wczytuje nowe dane i zapisuje zmiany."""
+        while True:
+            await asyncio.sleep(SYNC_EVERY)
+            if self._hidden_at is not None or self.store.is_solo or not self.can_auto_sync():
+                continue
+            self._diag("co 2 minuty — synchronizacja")
+            await self._sync_task(False, True, False, False)
 
     def _on_lifecycle(self, e: Any) -> None:
         """Po powrocie do aplikacji (po ponad minucie) — blokada PIN-em; nowy dzień — zaległe płatności."""
@@ -92,13 +112,22 @@ class MobileApp(FullShell):
         if state in (ft.AppLifecycleState.HIDE, ft.AppLifecycleState.PAUSE):
             if self._hidden_at is None:
                 self._hidden_at = time.monotonic()
+                if self.can_auto_sync() and (self.store.pending() if not self.store.is_solo
+                                             else self.store.backup_needed):
+                    self._diag("wyjście z aplikacji — zapis zmian od razu")
+                    self.page.run_task(self._sync_task, True, True, False, False)
         elif state in (ft.AppLifecycleState.SHOW, ft.AppLifecycleState.RESUME):
-            away = time.monotonic() - self._hidden_at if self._hidden_at is not None else 0.0
+            if self._hidden_at is None:
+                return  # SHOW i RESUME przychodzą razem — reagujemy raz
+            away = time.monotonic() - self._hidden_at
             self._hidden_at = None
             if self.store.has_pin and not self.locked and away > LOCK_AFTER:
                 self.locked = True
                 self.close()
             self.render()
+            if away > RESUME_SYNC_AFTER and self.can_auto_sync() and not self.store.is_solo:
+                self._diag(f"powrót do aplikacji po {away:.0f} s — synchronizacja")
+                self.background_sync(upload_only=False, quiet=True)
 
     def unlock(self) -> None:
         self.locked = False
@@ -215,13 +244,14 @@ class MobileApp(FullShell):
         if self.full:
             self._render_full()
             return
-        if self.subpage in ("sync", "settings", "recurring", "analysis"):
-            from mf_mobile.screens import analysis, backup_screen, recurring_screen
+        if self.subpage in ("sync", "settings", "recurring", "analysis", "diag"):
+            from mf_mobile.screens import analysis, backup_screen, diag_screen, recurring_screen
 
             solo = self.store.is_solo
             title, builder = {
                 "sync": ("Kopia zapasowa", backup_screen.build) if solo else ("Synchronizacja", sync_screen.build),
                 "settings": ("Ustawienia", settings.build),
+                "diag": ("Diagnostyka", diag_screen.build),
                 "recurring": ("Stałe płatności", recurring_screen.build),
                 "analysis": ("Analiza", analysis.build),
             }[self.subpage]
@@ -308,11 +338,13 @@ class MobileApp(FullShell):
         self.render()
 
     def open_subpage(self, name: str) -> None:
+        self._parent = self.subpage if self.subpage not in (None, "welcome", name) else None
         self.subpage = name
         self.render()
 
     def close_subpage(self) -> None:
-        self.subpage = None if self.store.has_data else "welcome"
+        parent, self._parent = self._parent, None
+        self.subpage = parent if parent and self.store.has_data else (None if self.store.has_data else "welcome")
         self.render()
 
     def shift_month(self, delta: int) -> None:
@@ -414,6 +446,7 @@ class MobileApp(FullShell):
             try:
                 report = await self.files.sync(upload_only=upload_only, force=force)
                 self.sync_status = report.text().capitalize()
+                self._diag(f"wynik: {report.text()}")
                 if not quiet or report.downloaded or report.rejected:
                     self.render()
                     if report.rejected:
@@ -429,6 +462,7 @@ class MobileApp(FullShell):
                     self.toast(str(e), error=True)
             except Exception as e:  # pragma: no cover - nieoczekiwany błąd
                 log.exception("Błąd zapamiętanych plików")
+                self._diag(f"nieoczekiwany błąd: {e.__class__.__name__}: {e}")
                 self.sync_status = f"Błąd: {e}"
                 if not quiet:
                     self.toast(str(e), error=True)

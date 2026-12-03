@@ -17,13 +17,16 @@ __all__ = ["Saf"]
 class Saf(ft.Service):
     """Usługa zapamiętanych plików (tylko Android)."""
 
-    async def create_document(self, name: str, mime: str = "application/octet-stream") -> Optional[Dict[str, Any]]:
-        """Okno „Zapisz jako”: użytkownik wybiera folder (np. OneDrive › MatrixFinance). None = anulowano."""
-        return await self._invoke_method("create", {"name": name, "mime": mime})
+    async def create_document(self, name: str, mime: str = "application/octet-stream",
+                              initial_uri: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """Okno „Zapisz jako”: użytkownik wybiera folder (np. Dysk Google › MatrixFinance). None = anulowano.
+        initial_uri: okno startuje w folderze tego pliku (Android 8+, jeśli dostawca to obsługuje)."""
+        return await self._invoke_method("create", {"name": name, "mime": mime, "initial": initial_uri})
 
-    async def open_document(self, mimes: Optional[List[str]] = None, write: bool = False) -> Optional[Dict[str, Any]]:
+    async def open_document(self, mimes: Optional[List[str]] = None, write: bool = False,
+                            initial_uri: Optional[str] = None) -> Optional[Dict[str, Any]]:
         """Okno wyboru istniejącego pliku. None = anulowano."""
-        return await self._invoke_method("open", {"mimes": mimes or [], "write": write})
+        return await self._invoke_method("open", {"mimes": mimes or [], "write": write, "initial": initial_uri})
 
     async def write(self, uri: str, data: bytes) -> int:
         """Nadpisuje zapamiętany plik (bez pytania). Zwraca liczbę zapisanych bajtów."""

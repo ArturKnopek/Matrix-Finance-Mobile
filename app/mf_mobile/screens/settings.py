@@ -132,6 +132,17 @@ def build(app: Any) -> List[ft.Control]:
         ft.Icons.DELETE_FOREVER_OUTLINED, color=p.negative))
     out.append(card(p, ft.Column(data_controls, spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)))
 
+    out.append(section(p, "Diagnostyka"))
+    from mf_mobile import diag
+
+    count = len(diag.entries(store))
+    out.append(card(p, ft.Column([
+        txt("Dziennik synchronizacji i kopii (każdy zapis i odczyt pliku, błędy), test plików oraz raport do "
+            "skopiowania lub wysłania — pomaga ustalić, gdzie jest problem.", 12, p.muted),
+        secondary_button(p, f"Diagnostyka ({count} wpisów w dzienniku)", lambda e: app.open_subpage("diag"),
+                         ft.Icons.MEDICAL_INFORMATION_OUTLINED),
+    ], spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)))
+
     engine = Path(__file__).resolve().parents[2] / "src" / "ENGINE_VERSION"
     engine_text = engine.read_text(encoding="utf-8").strip() if engine.exists() else "?"
     out.append(section(p, "O aplikacji"))
@@ -139,7 +150,7 @@ def build(app: Any) -> List[ft.Control]:
         bold(f"Matrix Finance Mobile {MOBILE_VERSION}", 15, p.text),
         txt(f"Silnik budżetu: {engine_text}", 12, p.muted),
         txt("Budżet domowy z oszczędzaniem kopertowym. Dane zostają na telefonie; kopia zapasowa i współpraca z "
-            "komputerem — przez zaszyfrowany plik w Twoim OneDrive.", 12, p.muted),
+            "komputerem — przez zaszyfrowany plik w Twojej chmurze (Dysk Google, OneDrive).", 12, p.muted),
     ], spacing=6)))
     return out
 

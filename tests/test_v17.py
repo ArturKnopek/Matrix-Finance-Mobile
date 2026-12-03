@@ -81,7 +81,7 @@ def _no_error(app):
 
 def test_full_layout_every_section(app):
     """Każdy dział z menu programu na komputer otwiera się na iPhonie (dane puste i przykładowe)."""
-    assert app.full and isinstance(app.page.navigation_bar, ft.CupertinoNavigationBar)
+    assert app.full and isinstance(app.page.navigation_bar, ft.NavigationBar)  # Android; iPhone: Cupertino
     assert len(app.page.navigation_bar.destinations) == 5  # 4 karty + „Więcej”
     for demo in (False, True):
         if demo:
@@ -356,9 +356,30 @@ def test_month_sheet(app):
     assert app.store.ym == date.today().strftime("%Y-%m")
 
 
-def test_android_layout_unchanged(monkeypatch):
-    """Bez pełnej wersji (Android): dotychczasowy pasek z Celami i bez „Więcej”."""
+def test_android_full_by_default_with_material_bar(monkeypatch):
+    """1.8: Android też ma pełną wersję — pasek kart w stylu Androida z „Więcej”, strzałka powrotu."""
     monkeypatch.delenv("MF_FULL", raising=False)
+    store = Store()
+    store.reset_all()
+    store.start_solo(fresh=True)
+    a = MobileApp(FakePage())
+    a.start()
+    assert a.full and not a.ios and isinstance(a.page.navigation_bar, ft.NavigationBar)
+    assert [d.label for d in a.page.navigation_bar.destinations][-1] == "Więcej"
+    a.go_section("settings")
+    assert isinstance(a.page.appbar.leading, ft.IconButton)  # strzałka Androida
+    a.open_subpage("diag")
+    assert a.subpage == "diag"
+    a.close_subpage()
+    assert a.subpage == "settings"  # „Wróć” z Diagnostyki — do Ustawień
+    a.web = True
+    a.render()
+    assert isinstance(a.page.navigation_bar, ft.CupertinoNavigationBar)  # iPhone — wygląd iOS
+
+
+def test_classic_layout_still_available(monkeypatch):
+    """MF_FULL=0: dawny prosty układ (pasek z Celami, bez „Więcej”)."""
+    monkeypatch.setenv("MF_FULL", "0")
     store = Store()
     store.reset_all()
     store.start_solo(fresh=True)
