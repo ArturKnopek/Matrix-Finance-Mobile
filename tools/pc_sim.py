@@ -44,7 +44,7 @@ def main() -> None:
         "skipped": result.skipped_files, "summary": result.summary(),
         "snapshot": str(FOLDER / sync.SNAPSHOT_FILE),
         "transactions": [{"amount": float(t["amount"]), "shop": t.get("shop") or "", "category": t.get("category")}
-                         for t in ledger.fetch_transactions()],
+                         for t in map(dict, ledger.fetch_transactions())],
     }, ensure_ascii=False, default=str))
 
 
