@@ -150,8 +150,15 @@ def main() -> None:
     adb("shell", "rm", "-f", FILE)
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
-    tap_text(r"Zacznij — bez komputera", wait=4, timeout=120)
-    find(r"Pierwsze kroki")
+    for attempt in range(3):  # dotknięcie w trakcie uruchamiania Pythona bywa pomijane — wtedy ponawiamy
+        tap_text(r"Zacznij — bez komputera", wait=4, timeout=120)
+        try:
+            find(r"Pierwsze kroki", timeout=30)
+            break
+        except SystemExit:
+            if attempt == 2:
+                raise
+            print("Ekran się nie zmienił — ponawiam dotknięcie „Zacznij — bez komputera”")
     shot("pulpit")
     tap_text(r"^\s*Kopia zapasowa\s*$", wait=3)
     find(r"Utwórz plik w OneDrive")
