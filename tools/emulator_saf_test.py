@@ -346,7 +346,7 @@ def press_save() -> None:
 
 
 def pc_sync() -> None:
-    print("== B. obieg telefon ↔ komputer (jeden przycisk, potem samo) ==")
+    print("== B. obieg telefon ↔ komputer (wybór dysku, potem samo) ==")
     work = Path(tempfile.mkdtemp(prefix="mf_komputer_"))
     pc(work, "init", PASSWORD)
     adb("shell", "am", "force-stop", PKG)
@@ -359,7 +359,7 @@ def pc_sync() -> None:
     for attempt in range(3):
         tap_text(r"Połącz z programem na komputerze", wait=4, timeout=150, scroll=True)
         try:
-            find(r"Wskaż folder na Dysku Google", timeout=30)
+            find(r"Połącz z komputerem — wybierz dysk", timeout=30)
             break
         except SystemExit:
             if attempt == 2:
