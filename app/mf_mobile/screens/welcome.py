@@ -30,7 +30,7 @@ def build(app: Any) -> List[ft.Control]:
         (ft.Icons.MAIL_OUTLINE, "Koperty z przenoszeniem reszty na kolejny miesiąc"),
         (ft.Icons.ADD_CIRCLE_OUTLINE, "Szybkie dodawanie wydatków i dochodów"),
         (ft.Icons.ACCOUNT_BALANCE_WALLET_OUTLINED, "Konta, lokaty, kredyty i raty, cele, stałe płatności"),
-        (ft.Icons.PHONE_IPHONE, "Działa samodzielnie na telefonie — kopia zapasowa w OneDrive / Plikach"),
+        (ft.Icons.PHONE_IPHONE, "Działa samodzielnie na telefonie — kopia zapasowa w Twojej chmurze (Dysk Google, OneDrive, iCloud…)"),
         (ft.Icons.SYNC, "Opcjonalnie: współpraca z programem na komputerze"),
     ]
     return [

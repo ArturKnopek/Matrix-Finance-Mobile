@@ -55,7 +55,7 @@ def build(app: Any) -> List[ft.Control]:
     else:
         mode_controls += [
             ft.Row([ft.Icon(ft.Icons.COMPUTER, color=p.accent), bold("Z programem na komputerze", 15, p.text)]),
-            txt("Główna baza jest na komputerze; telefon wysyła zmiany przez OneDrive. Konta, koperty i zlecenia "
+            txt("Główna baza jest na komputerze; telefon wymienia z nim dane przez plik w chmurze (Dysk Google, OneDrive…). Konta, koperty i zlecenia "
                 "zakładasz na komputerze.", 12, p.muted),
             ft.TextButton(content="Przejdź na tryb bez komputera…", on_click=lambda e: app.confirm(
                 "Bez komputera", "Telefon stanie się główną bazą — obecne dane zostają. Zmiany z telefonu nie będą "
@@ -126,7 +126,7 @@ def build(app: Any) -> List[ft.Control]:
         lambda: (store.load_demo(), app.go_tab(0)), yes="Wczytaj", danger=False), ft.Icons.SCIENCE_OUTLINED))
     data_controls.append(secondary_button(p, "Usuń wszystkie dane z telefonu", lambda e: app.confirm(
         "Usunąć dane z telefonu?", ("Bez kopii zapasowej danych nie da się odzyskać." if store.is_solo else
-                                    "Zmiany, których nie wysłano do OneDrive, zostaną utracone. Dane na komputerze "
+                                    "Zmiany, których komputer jeszcze nie przyjął, zostaną utracone. Dane na komputerze "
                                     "pozostaną bez zmian."),
         lambda: (store.reset_all(), app.open_subpage("welcome")), yes="Usuń"),
         ft.Icons.DELETE_FOREVER_OUTLINED, color=p.negative))

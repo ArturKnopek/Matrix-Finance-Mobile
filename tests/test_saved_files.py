@@ -160,7 +160,8 @@ def test_screens_show_location_and_no_azure(solo):
     saf = FakeSaf()
     app = FilesApp(solo, saf)
     texts = _texts(backup_screen.build(app))
-    assert "2. Wskaż plik w OneDrive (raz)" in texts and "1. Utwórz plik w OneDrive (Udostępnij)" in texts
+    assert "Gdzie zapisywać kopię?" in texts and "Dysk Google" in texts and "OneDrive" in texts
+    assert any(t.startswith("Inne miejsce") for t in texts)  # wybór dysku, nie tylko OneDrive
     assert not any("Azure" in t or "Client ID" in t for t in texts)
     run(app.files.choose(BACKUP, existing=False))
     texts = _texts(backup_screen.build(app))
@@ -169,14 +170,14 @@ def test_screens_show_location_and_no_azure(solo):
     # tryb z komputerem
     solo.use_pc_mode()
     texts = _texts(sync_screen.build(app))
-    assert "Wskaż folder na Dysku Google" in texts  # Android: jeden przycisk
-    assert "Wyślij zmiany do OneDrive (0)" not in texts and "Pobierz dane z OneDrive (wybierz plik)" not in texts
+    assert "Połącz z komputerem — wybierz dysk" in texts and "OneDrive" in texts  # Android: wybór dysku
+    assert "Wyślij zmiany na komputer (0)" not in texts and "Pobierz dane z komputera (wybierz plik)" not in texts
     assert not any("Azure" in t or "Client ID" in t or "portal.azure" in t for t in texts)
     # iPhone: tylko ręcznie
     app.web = True
     app.files = SavedFiles(solo, None)
     texts = _texts(sync_screen.build(app))
-    assert "Pobierz dane z OneDrive (wybierz plik)" in texts and "Wskaż folder na Dysku Google" not in texts
+    assert "Pobierz dane z komputera (wybierz plik)" in texts and "Połącz z komputerem — wybierz dysk" not in texts
 
 
 def test_existing_onedrive_file_is_validated(solo):

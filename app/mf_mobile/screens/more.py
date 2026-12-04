@@ -51,8 +51,8 @@ def build(app: Any) -> List[ft.Control]:
                     IOS_COLORS["purple"]),
         ]
     out += ios_group(p, quick, "Szybkie operacje")
-    sync_desc = "" if store.is_solo else ("dane z komputera i zmiany z telefonu przez OneDrive" if app.web
-                                           else "Dysk Google — automatycznie")
+    sync_desc = "" if store.is_solo else ("dane z komputera i zmiany z telefonu przez chmurę" if app.web
+                                           else f"{app.files.place() or 'chmura'} — automatycznie")
     out += ios_group(p, [row("sync", sync_desc), row("settings"), row("help"),
                          ios_row(p, ft.Icons.MEDICAL_INFORMATION_OUTLINED, "Diagnostyka",
                                  "dziennik synchronizacji, test plików, raport", lambda e: app.open_subpage("diag"),

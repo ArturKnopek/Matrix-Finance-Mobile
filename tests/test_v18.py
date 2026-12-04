@@ -4,22 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import time
-import uuid
 
 import flet as ft
 import pytest
 
 from fake_saf import GDRIVE, FakeSaf
-from mf_mobile import connect, diag
+from mf_mobile import clouds, connect, diag
 from mf_mobile.app import MobileApp
 from mf_mobile.saved_files import SavedFiles
 from mf_mobile.screens import diag_screen, settings, sync_screen
 from mf_mobile.store import PHONE_USER, Store
-from src.finance import goals, ledger, storage, sync
+from conftest import PC_SYNC_PASSWORD as PASSWORD
+from src.finance import ledger, storage, sync
 from test_saved_files import _texts
 from test_v17 import FakePage
-
-PASSWORD = "haslo-sync"
 
 
 @pytest.fixture(autouse=True)
@@ -29,19 +27,6 @@ def no_ui_updates(monkeypatch):
 
 def run(coro):
     return asyncio.run(coro)
-
-
-@pytest.fixture()
-def pc_folder(tmp_path):
-    """„Komputer”: własna baza i folder synchronizacji (Dysk Google na komputerze) z plikiem MatrixFinance.mfsync."""
-    pc = uuid.uuid4().hex
-    storage.init_user_db(storage.set_active_user_db(pc), 3000, 100)
-    goals.add_piggy_bank("Wakacje", 4000, "Karta")
-    sync.set_sync_setting(sync.SET_PASSWORD, PASSWORD)
-    folder = tmp_path / "Mój dysk" / "MatrixFinance"
-    sync.sync_folder_now(folder)
-    storage.set_active_user_db(PHONE_USER)
-    return pc, folder
 
 
 @pytest.fixture()
@@ -72,14 +57,14 @@ def test_one_button_connect_and_full_round_trip(phone, pc_folder):
     pc, folder = pc_folder
     store = app.store
     texts = _texts(sync_screen.build(app))
-    assert "Wskaż folder na Dysku Google" in texts and "Synchronizuj teraz" not in texts
+    assert "Połącz z komputerem — wybierz dysk" in texts and "Dysk Google" in texts and "Synchronizuj teraz" not in texts
     assert not any("Wyślij zmiany" in t or "Pobierz dane" in t for t in texts)  # bez ręcznej synchronizacji
 
     connect.start(app)  # bez hasła — najpierw hasło
     assert not _alerts(app)
     store.set_password(PASSWORD)
-    connect.start(app)
-    assert "Krok 1 z 2" in _dialog_title(app)
+    connect.start(app, clouds.GDRIVE)
+    assert "Krok 1 z 2 — Dysk Google" in _dialog_title(app)
 
     saf.open_uri = saf.put(sync.SNAPSHOT_FILE, (folder / sync.SNAPSHOT_FILE).read_bytes())
     assert run(connect.step1(app))
@@ -94,7 +79,7 @@ def test_one_button_connect_and_full_round_trip(phone, pc_folder):
     assert app.files.connected and app.files.auto and app.can_auto_sync()
     texts = _texts(sync_screen.build(app))
     assert "Synchronizuj teraz" in texts and "Folder: Dysk Google" in texts
-    assert "Wskaż folder na Dysku Google" not in texts
+    assert "Połącz z komputerem — wybierz dysk" not in texts and "Zmień dysk / folder" in texts
 
     # zmiana na telefonie -> plik zmian -> „komputer” ją przyjmuje -> nowe dane -> telefon dostaje potwierdzenie
     store.add_transaction("Wydatek", 37.5, "Jedzenie", "Karta", "Biedronka")

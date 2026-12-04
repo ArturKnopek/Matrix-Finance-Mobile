@@ -58,7 +58,7 @@ DIFFERENCES = (
     "blokada telefonu, PIN aplikacji i zaszyfrowana kopia zapasowa. Jeden telefon = jedna osoba (bez listy "
     "użytkowników). Wszystko inne działa jak w programie na komputer — także bez komputera.")
 SYNC_HELP = (
-    "Android: Synchronizacja › „Wskaż folder na Dysku Google” (raz) — potem telefon sam zapisuje zmiany i wczytuje "
+    "Android: Synchronizacja › wybierz dysk (Dysk Google, OneDrive albo inne miejsce — raz) — potem telefon sam zapisuje zmiany i wczytuje "
     "dane z komputera (po każdej zmianie, przy otwarciu aplikacji, co 2 minuty). iPhone: „Pobierz dane” i „Wyślij "
     "zmiany” ręcznie. Gdy coś nie działa: Ustawienia › Diagnostyka.")
 

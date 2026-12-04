@@ -1,5 +1,14 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.8.1 — wybór dysku zamiast jednego dysku na sztywno:**
+* **Synchronizacja z komputerem** i **kopia zapasowa**: przyciski **Dysk Google · OneDrive · Inne miejsce** (Dropbox,
+  pamięć telefonu, karta SD…). Kroki dopasowują się do dysku, na którym naprawdę leży wskazany plik: zwykle okno
+  „Zapisz”; **OneDrive** (nie ma okna „Zapisz” dla innych aplikacji) — raz „Utwórz plik” przez Udostępnij i od razu
+  „Wskaż plik”. Zawsze można też wskazać plik, który już jest w folderze.
+* *Zmień dysk / folder* (synchronizacja) i *Zmień miejsce* (kopia) — wybór innego dysku albo istniejącego pliku.
+* iPhone: uniwersalne przyciski „Pobierz dane z komputera” / „Wyślij zmiany na komputer” (Pliki › Twój dysk).
+* Program na komputer **2.3.10**: ten sam wybór dysku przyciskami w *Synchronizacja z telefonem*.
+
 **Nowe w 1.8.0 — synchronizacja z komputerem jednym przyciskiem (Dysk Google) i pełna wersja na Androidzie:**
 * **Jeden przycisk „Wskaż folder na Dysku Google”** (Synchronizacja): wskazujesz folder synchronizacji raz — dwa
   systemowe okna, bo Dysk Google na Androidzie pozwala wskazywać pliki, nie foldery: *Otwórz* `MatrixFinance.mfsync`

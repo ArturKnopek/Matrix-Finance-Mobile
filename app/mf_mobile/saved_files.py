@@ -190,8 +190,8 @@ class SavedFiles:
         if writable and existing and info.get("can_write") is False:
             await self._release(info.get("uri"))
             diag.log(self.store, f"{role}: brak prawa zapisu od dostawcy — odrzucono")
-            raise FilesError("Ten plik nie pozwala na zapis z innej aplikacji. Wskaż folder na Dysku Google albo "
-                             "(OneDrive) ustaw folder MatrixFinance „Zawsze zachowuj na tym urządzeniu”.")
+            raise FilesError("Ten plik nie pozwala na zapis z innej aplikacji. OneDrive: w aplikacji OneDrive ustaw "
+                             "folder MatrixFinance „Zawsze zachowuj na tym urządzeniu” i spróbuj ponownie; albo wybierz inny dysk.")
         old = self.uri(role)
         if old and old != info.get("uri"):
             await self._release(old)
@@ -314,7 +314,7 @@ class SavedFiles:
         raw = await self.read(SNAPSHOT)
         digest = hashlib.sha256(raw).hexdigest()
         if not raw:
-            diag.log(store, "dane z komputera: plik PUSTY (jeszcze nie pobrany przez Dysk / OneDrive?)")
+            diag.log(store, "dane z komputera: plik PUSTY (jeszcze nie pobrany przez aplikację dysku?)")
         elif force or digest != store.setting(SET_SNAPSHOT_DIGEST):
             try:
                 result = store.import_snapshot(raw)
@@ -396,14 +396,14 @@ class SavedFiles:
                 parts.append(f"{int(info['size']) / 1024:.1f} KB")
             rights = "odczyt ✓" if info.get("can_read", True) else "odczyt ✗"
             if role != SNAPSHOT:
-                rights += ", zapis ✓" if info.get("can_write", True) else ", zapis ✗ (ustaw folder offline w OneDrive)"
+                rights += ", zapis ✓" if info.get("can_write", True) else ", zapis ✗ (OneDrive: folder „Zawsze zachowuj na tym urządzeniu”)"
             parts.append(rights)
             out.append(" · ".join(parts))
         if not self.store.is_solo:
             pending = len(self.store.pending())
             out.append(f"Zmiany czekające na potwierdzenie komputera: {pending}."
                        + (" Komputer potwierdza je w nowym pliku MatrixFinance.mfsync (program 2.3.1+, folder "
-                          "OneDrive zsynchronizowany na komputerze)." if pending else ""))
+                          "w chmurze zsynchronizowany na komputerze)." if pending else ""))
             if self.store.snapshot_at:
                 out.append(f"Wczytane dane z komputera z: {sync.format_stamp(self.store.snapshot_at)}.")
         return out

@@ -3,7 +3,7 @@
 Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, także bez komputera**. Działa na dwa sposoby:
 
 * **Bez komputera** (od wersji 1.3): telefon jest główną bazą. Zakładasz konta, lokaty, kredyty i raty, koperty z budżetami, cele i stałe płatności; aplikacja sama księguje zlecenia, raty i odsetki z lokat. Dane chroni **zaszyfrowana kopia zapasowa** (OneDrive / Pliki), którą w razie potrzeby wczytasz też w programie na komputer.
-* **Z programem na komputerze [Matrix Finance](https://github.com/ArturKnopek/Matrix-Finance-TUI)**: główna baza na komputerze, telefon do szybkiego dodawania wydatków; dane łączą się przez **zaszyfrowany plik w Twojej chmurze — Dysk Google (Android: jeden przycisk, potem automatycznie) albo OneDrive** (bez żadnego serwera).
+* **Z programem na komputerze [Matrix Finance](https://github.com/ArturKnopek/Matrix-Finance-TUI)**: główna baza na komputerze, telefon do szybkiego dodawania wydatków; dane łączą się przez **zaszyfrowany plik w Twojej chmurze — Dysk Google, OneDrive albo inne miejsce (Android: wybór dysku raz, potem automatycznie)** (bez żadnego serwera).
 
 > To osobny projekt. Program na komputer (Linux / Windows z instalatorem) jest w repozytorium **Matrix-Finance-TUI**; oba korzystają z tego samego silnika budżetu (salda, koperty, synchronizacja).
 
@@ -22,7 +22,7 @@ Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, takż
 5. **Cele:** przycisk + na zakładce Cele; dotknij cel › *Edytuj lub usuń*.
 6. Zlecenia, raty i lokaty po terminie aplikacja **księguje sama** przy uruchomieniu (także zaległe).
 7. **Kopia zapasowa** (ikona chmurki u góry): hasło (min. 6 znaków) i
-   * Android: raz wskaż plik kopii w OneDrive (jak wyżej) — **`MatrixFinance-kopia.mfx` zapisuje się sama** po zmianach,
+   * Android: raz wybierz dysk (Dysk Google / OneDrive / inne) — **`MatrixFinance-kopia.mfx` zapisuje się sama** po zmianach,
    * iPhone / bez OneDrive: *Zapisz kopię* › Udostępnij › **Zachowaj w Plikach** › OneDrive / iCloud. Aplikacja przypomni, gdy kopia ma ponad 7 dni.
 8. **Nowy telefon:** *Przywróć kopię zapasową (.mfx)* na ekranie powitalnym.
 9. **Przeniesienie na komputer:** Matrix Finance (PC) › Ustawienia › **Import danych** › plik `.mfx` + hasło. W drugą stronę: na komputerze *Eksport danych* (.mfx), na telefonie *Przywróć z pliku*.
@@ -49,23 +49,27 @@ Budżet domowy połączony z oszczędzaniem kopertowym — **na telefonie, takż
 
 Motywy kolorów jak na komputerze (Matrix, Bursztyn, Cyber, Fiolet, Karmazyn, Mono) i dane przykładowe do wypróbowania.
 
-## Synchronizacja z komputerem — Dysk Google, jeden przycisk (Android, od 1.8)
+## Synchronizacja z komputerem — wybierasz dysk (Android, od 1.8.1)
 
-Telefon i komputer używają **tego samego folderu na Dysku Google**. Wskazujesz go raz, potem wszystko dzieje się samo.
+Telefon i komputer używają **tego samego folderu w chmurze**: **Dysk Google**, **OneDrive** albo **inne miejsce**
+(Dropbox, dysk sieciowy…). Wybierasz go raz, potem wszystko dzieje się samo.
 
-1. **Komputer** (Matrix Finance **2.3.9+**): zainstaluj **„Dysk Google na komputer”** (Google Drive for desktop), potem
-   *Ustawienia → Synchronizacja z telefonem* — folder np. `G:\Mój dysk\MatrixFinance` (program wykrywa Dysk Google sam)
-   i hasło. Program zapisuje tam `MatrixFinance.mfsync`.
+1. **Komputer** (Matrix Finance **2.3.10+**): program dysku (np. „Dysk Google na komputer” albo OneDrive), potem
+   *Ustawienia → Synchronizacja z telefonem* → przycisk **DYSK GOOGLE / ONEDRIVE** (folder wpisuje się sam) albo
+   **INNY FOLDER**, i hasło. Program zapisuje tam `MatrixFinance.mfsync` i pokazuje, który dysk wybrać na telefonie.
 2. **Telefon**: *Synchronizacja* (albo „Połącz z programem na komputerze” przy pierwszym uruchomieniu) → to samo hasło →
-   **„Wskaż folder na Dysku Google”**. Dysk Google na Androidzie pozwala wskazywać pliki, nie foldery, dlatego są dwa
-   systemowe okna:
-   * **„Otwórz”** → menu (trzy kreski) → Dysk Google → MatrixFinance → `MatrixFinance.mfsync` (dane wczytują się od razu
+   przycisk **tego samego dysku: Dysk Google / OneDrive / Inne miejsce**. Android pozwala aplikacjom wskazywać pliki, nie
+   foldery, dlatego są dwa kroki:
+   * **„Otwórz”** → menu (trzy kreski) → Twój dysk → MatrixFinance → `MatrixFinance.mfsync` (dane wczytują się od razu
      — to sprawdza też hasło),
-   * **„Zapisz”** → okno otwiera się w tym samym folderze → *Zapisz* (`telefon-XXXXXX.mfops`).
-3. Gotowe — przycisk zmienia się na **„Synchronizuj teraz”**, a przełącznik **„Automatycznie”** jest włączony: telefon
-   zapisuje swoje zmiany chwilę po każdej zmianie i przy wyjściu z aplikacji, a dane z komputera wczytuje przy otwarciu,
-   po powrocie do aplikacji i co 2 minuty. Ręcznego wysyłania i pobierania już nie ma. *Zmień folder* / *Rozłącz* — gdy
-   trzeba.
+   * **plik zmian telefonu** (`telefon-XXXXXX.mfops`) w tym samym folderze — aplikacja dopasowuje ten krok do dysku, na
+     którym naprawdę leży plik z komputera: zwykle okno **„Zapisz”** (otwiera się w tym folderze); **OneDrive** nie ma okna
+     „Zapisz” dla innych aplikacji, więc raz: **„Utwórz plik”** (Udostępnij › OneDrive › MatrixFinance › Prześlij) i od
+     razu **„Wskaż plik”**. Gdy plik już tam jest: *Plik już tam jest — wskaż go*.
+3. Gotowe — widać **„Folder: Dysk Google / OneDrive / …”**, przycisk **„Synchronizuj teraz”** i przełącznik
+   **„Automatycznie”**: telefon zapisuje swoje zmiany chwilę po każdej zmianie i przy wyjściu z aplikacji, a dane z
+   komputera wczytuje przy otwarciu, po powrocie do aplikacji i co 2 minuty. *Zmień dysk / folder* / *Rozłącz* — gdy
+   trzeba. OneDrive: w aplikacji OneDrive przy folderze MatrixFinance włącz „Zawsze zachowuj na tym urządzeniu”.
 
 **Diagnostyka** (Ustawienia › Diagnostyka): dziennik każdego zapisu i odczytu (rozmiar, data zmiany w chmurze, pełny tekst
 błędów), **Test plików teraz** (zapis próbny + odczyt kontrolny + sprawdzenie hasła) oraz **Kopiuj / Udostępnij raport**
@@ -76,13 +80,11 @@ Test na emulatorze (CI, przy każdej kompilacji APK) przechodzi cały obieg: kom
 jednym przyciskiem → wydatek na telefonie zapisuje się sam → komputer go przyjmuje → telefon po powrocie do aplikacji sam
 wczytuje nowe dane i zmiana znika z listy „Czeka na komputer”.
 
-### Kopia zapasowa w OneDrive (bez komputera, Android)
+### Kopia zapasowa w chmurze (bez komputera, Android)
 
-OneDrive **nie pojawia się w oknie „Zapisz jako”**, ale pojawia się w oknie **„Otwórz”** — dlatego kopia zapisuje się do
-**istniejącego pliku**, który wskazujesz raz: *Kopia zapasowa* → *1. Utwórz plik w OneDrive* (`MatrixFinance-kopia.mfx`)
-→ *2. Wskaż plik w OneDrive (raz)*. W OneDrive przy folderze **MatrixFinance** wybierz **„Zawsze zachowuj na tym
-urządzeniu”**. Potem kopia **sama nadpisuje plik po każdej zmianie**. Inne miejsce (pamięć telefonu, Dysk Google):
-*Nowy plik w innym miejscu…*.
+*Kopia zapasowa* → **„Gdzie zapisywać kopię?”** → **Dysk Google / OneDrive / Inne miejsce** → plik
+`MatrixFinance-kopia.mfx` (okno „Zapisz”; OneDrive: „Utwórz plik” przez Udostępnij i „Wskaż plik”). Potem kopia **sama
+nadpisuje plik po każdej zmianie**. *Zmień miejsce* — inny dysk albo istniejący plik kopii.
 
 ## iPhone — wersja przeglądarkowa (bez App Store)
 

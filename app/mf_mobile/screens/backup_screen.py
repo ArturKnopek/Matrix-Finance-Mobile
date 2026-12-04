@@ -114,7 +114,7 @@ def build(app: Any) -> List[ft.Control]:
         if await deliver(app, BACKUP_NAME, store.backup_bytes(), title="Zapisz kopię Matrix Finance"):
             store.mark_backup()
             app.render()
-            app.toast("Kopia gotowa. Trzymaj ją w OneDrive / iCloud (Pliki) lub innym bezpiecznym miejscu.")
+            app.toast("Kopia gotowa. Trzymaj ją w swojej chmurze (Dysk Google, OneDrive, iCloud) lub innym bezpiecznym miejscu.")
 
     async def save_backup_file(e: Any) -> None:
         if not password_ok():
@@ -156,7 +156,7 @@ def build(app: Any) -> List[ft.Control]:
 
     out.append(section(p, "Kopia w pliku (ręcznie)"))
     out.append(secondary_button(p, "Zapisz kopię (Udostępnij)", share_backup, ft.Icons.SHARE) if automatic else
-               primary_button(p, "Zapisz kopię (Udostępnij › Pliki / OneDrive)", share_backup,
+               primary_button(p, "Zapisz kopię (Udostępnij › Pliki / chmura)", share_backup,
                               ft.Icons.IOS_SHARE if app.web else ft.Icons.SHARE))
     out.append(ft.Row([ft.TextButton(content="Zapisz kopię w wybranym miejscu…", on_click=save_backup_file,
                                      style=ft.ButtonStyle(color=p.muted))], alignment=ft.MainAxisAlignment.END))
@@ -166,9 +166,9 @@ def build(app: Any) -> List[ft.Control]:
     steps = [
         "Wszystko robisz na telefonie: konta, koperty z budżetami, cele, stałe płatności, kredyty i raty. "
         "Zlecenia, raty i lokaty telefon księguje sam (przy uruchomieniu).",
-        ("„Zapisz kopię” › Zachowaj w Plikach › OneDrive (albo iCloud). Rób to co jakiś czas — aplikacja przypomni."
+        ("„Zapisz kopię” › Zachowaj w Plikach › Twój dysk (iCloud, Dysk Google, OneDrive). Rób to co jakiś czas — aplikacja przypomni."
          if app.web else
-         "Wybierz raz miejsce kopii (np. OneDrive › MatrixFinance) — potem kopia zapisuje się sama po każdej zmianie."),
+         "Wybierz raz dysk (Dysk Google, OneDrive albo inne miejsce) i folder — potem kopia zapisuje się sama po każdej zmianie."),
         "Nowy telefon / po wyczyszczeniu danych: „Przywróć z pliku” › wybierz MatrixFinance-kopia.mfx › hasło.",
         "Chcesz kiedyś użyć programu na komputerze? Matrix Finance (PC) › Ustawienia › Import danych › ten plik .mfx "
         "i to samo hasło. W drugą stronę: na komputerze Eksport danych (.mfx), tu „Przywróć z pliku”.",
@@ -177,5 +177,5 @@ def build(app: Any) -> List[ft.Control]:
                                           vertical_alignment=ft.CrossAxisAlignment.START)
                                   for i, s in enumerate(steps, 1)], spacing=10)))
     out.append(banner(p, ft.Icons.LOCK_OUTLINE, "Kopia jest szyfrowana Twoim hasłem (AES). Bez hasła nikt jej nie "
-                      "odczyta — także z OneDrive.", p.accent_dim))
+                      "odczyta — także z chmury.", p.accent_dim))
     return out

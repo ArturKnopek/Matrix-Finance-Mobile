@@ -96,13 +96,17 @@ def set_sync_setting(key: str, value: Any) -> None:
 GDRIVE_ROOTS = ("Mój dysk", "My Drive")
 
 
+def _drive_letter_roots() -> List[Path]:
+    """Windows: „Mój dysk” na literze dysku programu Dysk Google (zwykle G:)."""
+    if os.name != "nt":
+        return []
+    return [Path(f"{letter}:/") / name for letter in "GHIJKLMNOPQRSTUVWXYZDEF" for name in GDRIVE_ROOTS]
+
+
 def google_drive_root() -> Optional[Path]:
     """„Mój dysk” z programu Dysk Google na komputer (Google Drive for desktop): Windows — dysk G: (albo inna litera),
     macOS — ~/Library/CloudStorage/GoogleDrive-*, Linux — ~/Google Drive / ~/GoogleDrive. None = nie wykryto."""
-    candidates: List[Path] = []
-    if os.name == "nt":
-        for letter in "GHIJKLMNOPQRSTUVWXYZDEF":
-            candidates += [Path(f"{letter}:/") / name for name in GDRIVE_ROOTS]
+    candidates: List[Path] = _drive_letter_roots()
     home = Path.home()
     cloud = home / "Library" / "CloudStorage"
     if cloud.is_dir():
@@ -141,6 +145,23 @@ def cloud_folders() -> List[Tuple[str, Path]]:
     if onedrive:
         out.append(("OneDrive", onedrive / "MatrixFinance"))
     return out
+
+
+def cloud_of(folder: Path) -> str:
+    """Na jakim dysku jest folder: „Dysk Google”, „OneDrive” albo „" (inny folder, np. Dropbox, dysk sieciowy)."""
+    try:
+        target = Path(folder).expanduser().resolve()
+    except (OSError, RuntimeError):
+        return ""
+    for name, root in (("Dysk Google", google_drive_root()), ("OneDrive", onedrive_root())):
+        if root is None:
+            continue
+        try:
+            target.relative_to(Path(root).resolve())
+            return name
+        except (ValueError, OSError, RuntimeError):
+            continue
+    return ""
 
 
 def default_sync_folder() -> Path:

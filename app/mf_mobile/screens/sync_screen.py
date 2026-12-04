@@ -1,6 +1,6 @@
 """Synchronizacja z komputerem przez pliki w chmurze.
 
-Android: jeden przycisk — „Wskaż folder na Dysku Google”, potem „Synchronizuj teraz” (reszta dzieje się sama).
+Android: wybór dysku (Dysk Google / OneDrive / inne miejsce) raz, potem „Synchronizuj teraz” (reszta dzieje się sama).
 iPhone (przeglądarka): ręcznie — „Pobierz dane” (wybór pliku) i „Wyślij zmiany” (Udostępnij)."""
 
 from __future__ import annotations
@@ -54,28 +54,27 @@ def _waiting_too_long(store: Any) -> bool:
 
 def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
     """Android: jeden przycisk — wskazanie folderu (raz), potem „Synchronizuj teraz”."""
-    from mf_mobile import connect
+    from mf_mobile import clouds, connect
     from mf_mobile.saved_files import OPS, SNAPSHOT
 
     p, store, files = app.p, app.store, app.files
     pending = store.pending()
     out: List[ft.Control] = [_status_card(app), password]
 
-    def begin(change: bool) -> Any:
-        def handler(e: Any) -> None:
-            if save_password():
-                connect.start(app, change=change)
-        return handler
+    def begin(cloud: str, change: bool = False) -> None:
+        if save_password():
+            connect.start(app, cloud, change=change)
 
     if not files.connected:
         out.append(card(p, ft.Column([
-            bold("Połącz z komputerem przez Dysk Google", 15, p.text),
-            txt("Raz wskaż folder synchronizacji na Dysku Google (ten sam, którego używa program na komputerze). "
-                "Potem telefon sam zapisuje swoje zmiany i wczytuje dane z komputera.", 13, p.muted),
-            primary_button(p, "Wskaż folder na Dysku Google", begin(False), ft.Icons.ADD_TO_DRIVE),
+            bold("Połącz z komputerem — wybierz dysk", 15, p.text),
+            txt("Dysk, na którym program na komputerze zapisuje dane (Ustawienia › Synchronizacja z telefonem) — "
+                "ten sam folder. Wskazujesz go raz, potem telefon sam zapisuje swoje zmiany i wczytuje dane z "
+                "komputera.", 13, p.muted),
+            clouds.buttons(app, begin),
         ], spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)))
         if files.remembered(SNAPSHOT) or files.remembered(OPS):
-            out.append(txt("Połączenie jest niepełne — dotknij przycisku powyżej, żeby je dokończyć.", 12, p.warning))
+            out.append(txt("Połączenie jest niepełne — wybierz dysk powyżej, żeby je dokończyć.", 12, p.warning))
     else:
         def sync_now(e: Any) -> None:
             if not save_password():
@@ -86,7 +85,7 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
             app.toast("Synchronizuję…")
             app.background_sync(upload_only=False, quiet=False, force=True)
 
-        place = files.place() or "Dysk Google"
+        place = files.place() or clouds.CLOUDS[clouds.chosen(store)].name
         rows: List[ft.Control] = [
             ft.Row([ft.Icon(ft.Icons.FOLDER_SHARED_OUTLINED, color=p.accent, size=20),
                     bold(f"Folder: {place}", 15, p.text, expand=True)]),
@@ -95,7 +94,7 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
         ]
         if not connect.same_place(app):
             rows.append(txt("Plik zmian jest w innym miejscu niż dane z komputera — komputer go nie zobaczy. "
-                            "Dotknij „Zmień folder”.", 12, p.negative))
+                            "Dotknij „Zmień dysk / folder”.", 12, p.negative))
         for role in (SNAPSHOT, OPS):
             if files.error(role):
                 rows.append(txt(f"Błąd: {files.error(role)}", 12, p.negative))
@@ -121,11 +120,16 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
                 files.forget(SNAPSHOT)
                 files.forget(OPS)
                 app.render()
-            app.confirm("Rozłączyć?", "Telefon przestanie zapisywać i wczytywać pliki na Dysku Google. Dane w "
+            app.confirm("Rozłączyć?", f"Telefon przestanie zapisywać i wczytywać pliki ({place}). Dane w "
                         "telefonie i na komputerze zostają.", go, yes="Rozłącz")
 
+        def change(e: Any) -> None:
+            if save_password():
+                clouds.choice_dialog(app, "Zmień dysk / folder", lambda key: begin(key, change=True),
+                                     "Ten sam dysk i folder, którego używa program na komputerze.")
+
         rows.append(ft.Row([
-            ft.TextButton(content="Zmień folder", icon=ft.Icons.DRIVE_FILE_MOVE_OUTLINE, on_click=begin(True),
+            ft.TextButton(content="Zmień dysk / folder", icon=ft.Icons.DRIVE_FILE_MOVE_OUTLINE, on_click=change,
                           style=ft.ButtonStyle(color=p.accent)),
             ft.TextButton(content="Rozłącz", on_click=disconnect, style=ft.ButtonStyle(color=p.muted)),
         ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, wrap=True))
@@ -134,9 +138,9 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
             out.append(card(p, ft.Column([
                 bold("Komputer jeszcze nie potwierdził zmian", 13, p.warning),
                 txt("Na komputerze sprawdź: program Matrix Finance jest uruchomiony i zalogowany; Ustawienia › "
-                    "Synchronizacja z telefonem › folder to ten sam folder na Dysku Google (np. G:\\Mój dysk\\"
-                    "MatrixFinance) i to samo hasło; Dysk Google na komputerze jest zsynchronizowany (ikona w "
-                    "zasobniku). Szczegóły: Ustawienia › Diagnostyka.", 12, p.text),
+                    f"Synchronizacja z telefonem › ten sam dysk ({files.place() or 'chmura'}) i folder oraz to samo "
+                    "hasło; program dysku na komputerze jest zsynchronizowany (ikona w zasobniku). Szczegóły: "
+                    "Ustawienia › Diagnostyka.", 12, p.text),
             ], spacing=4)))
     if pending:
         out.append(section(p, "Zmiany czekające na komputer"))
@@ -148,12 +152,12 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
                                      style=ft.ButtonStyle(color=p.muted))], alignment=ft.MainAxisAlignment.END))
     out.append(section(p, "Jak to działa"))
     steps = [
-        "Na komputerze zainstaluj „Dysk Google na komputer” (Google Drive for desktop) i w Matrix Finance (2.3.9 lub "
-        "nowszy): Ustawienia › Synchronizacja z telefonem › folder na Dysku Google (np. G:\\Mój dysk\\MatrixFinance) "
+        "Na komputerze: program dysku (np. „Dysk Google na komputer” albo OneDrive) i w Matrix Finance (2.3.10 lub "
+        "nowszy): Ustawienia › Synchronizacja z telefonem › przycisk dysku (Dysk Google / OneDrive / Inny folder) "
         "i hasło. Program zapisze tam plik MatrixFinance.mfsync.",
-        "Na telefonie: aplikacja Dysk Google zalogowana na to samo konto. Wpisz tu to samo hasło i dotknij "
-        "„Wskaż folder na Dysku Google” — wskaż plik MatrixFinance.mfsync, potem zapisz plik zmian w tym samym "
-        "folderze.",
+        "Na telefonie: aplikacja tego samego dysku zalogowana na to samo konto. Wpisz tu to samo hasło i wybierz "
+        "TEN SAM dysk — wskaż plik MatrixFinance.mfsync, potem plik zmian w tym samym folderze (zwykle okno "
+        "„Zapisz”; OneDrive: raz przez Udostępnij).",
         "Gotowe: telefon zapisuje swoje zmiany po każdej zmianie, a dane z komputera wczytuje przy otwarciu "
         "aplikacji i co 2 minuty. Komputer dopisuje zmiany z telefonu co 2 minuty (i po Ctrl+Y).",
     ]
@@ -161,7 +165,7 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
                                           vertical_alignment=ft.CrossAxisAlignment.START)
                                   for i, s_ in enumerate(steps, 1)], spacing=10)))
     out.append(banner(p, ft.Icons.LOCK_OUTLINE, "Pliki są szyfrowane hasłem synchronizacji (AES). Bez hasła nikt "
-                      "nie odczyta Twoich danych z Dysku Google.", p.accent_dim))
+                      "nie odczyta Twoich danych z chmury.", p.accent_dim))
     return out
 
 
@@ -203,7 +207,7 @@ def build(app: Any) -> List[ft.Control]:
     async def download(e: Any) -> None:
         if not save_password():
             return
-        files = await app.picker.pick_files(dialog_title="Wybierz MatrixFinance.mfsync (OneDrive › MatrixFinance)",
+        files = await app.picker.pick_files(dialog_title="Wybierz MatrixFinance.mfsync (Twój dysk › MatrixFinance)",
                                             with_data=True)
         if not files:
             return
@@ -247,7 +251,7 @@ def build(app: Any) -> List[ft.Control]:
         return store.ops_file()
 
     async def upload(e: Any) -> None:
-        """Udostępnij → OneDrive → folder MatrixFinance (zapis bezpośrednio w chmurze, nie w pamięci telefonu)."""
+        """Udostępnij → Twój dysk (Dysk Google / OneDrive / iCloud) → folder MatrixFinance (prosto do chmury)."""
         prepared = prepare_upload()
         if not prepared:
             return
@@ -255,7 +259,7 @@ def build(app: Any) -> List[ft.Control]:
         try:
             result = await app.share.share_files(
                 [ft.ShareFile.from_bytes(data, mime_type="application/octet-stream", name=name)],
-                title="Wyślij do OneDrive › MatrixFinance", subject=name)
+                title="Zapisz w folderze MatrixFinance (ten sam dysk co komputer)", subject=name)
         except Exception as err:
             app.toast(f"Nie udało się otworzyć „Udostępnij”: {err}", error=True)
             return
@@ -282,14 +286,15 @@ def build(app: Any) -> List[ft.Control]:
             return
         store.mark_sent()
         app.render()
-        app.toast("Zapisano plik. Pamiętaj, żeby trafił do folderu MatrixFinance w OneDrive.")
+        app.toast("Zapisano plik. Pamiętaj, żeby trafił do folderu MatrixFinance na dysku komputera.")
 
     if app.files.available and not app.web:  # Android: jeden przycisk, bez ręcznej wysyłki
         return _android(app, password, save_password)
     out.append(password)
     out.append(section(p, "Ręcznie — wybór pliku / Udostępnij"))
-    out.append(secondary_button(p, "Pobierz dane z OneDrive (wybierz plik)", download, ft.Icons.CLOUD_DOWNLOAD_OUTLINED))
-    out.append(secondary_button(p, f"Wyślij zmiany do OneDrive ({len(pending)})", upload,
+    out.append(secondary_button(p, "Pobierz dane z komputera (wybierz plik)", download,
+                                ft.Icons.CLOUD_DOWNLOAD_OUTLINED))
+    out.append(secondary_button(p, f"Wyślij zmiany na komputer ({len(pending)})", upload,
                                 ft.Icons.CLOUD_UPLOAD_OUTLINED))
     out.append(ft.Row([ft.TextButton(content="Zapisz plik zmian w innym miejscu…", on_click=save_elsewhere,
                                      style=ft.ButtonStyle(color=p.muted))], alignment=ft.MainAxisAlignment.END))
@@ -300,11 +305,13 @@ def build(app: Any) -> List[ft.Control]:
 
     out.append(section(p, "Jak to działa"))
     steps = [
-        "Na komputerze (Matrix Finance 2.3.1 lub nowszy): Ustawienia (9) › Synchronizacja z telefonem › folder "
-        "w OneDrive i hasło.",
-        "Na telefonie zainstaluj aplikację OneDrive i zaloguj się na to samo konto. Wpisz tu to samo hasło.",
-        "iPhone: „Pobierz dane z OneDrive” (wybierz plik) i „Wyślij zmiany do OneDrive” (Udostępnij › OneDrive › "
-        "MatrixFinance). Na Androidzie synchronizacja działa sama (jeden przycisk).",
+        "Na komputerze (Matrix Finance 2.3.1 lub nowszy): Ustawienia (9) › Synchronizacja z telefonem › dysk "
+        "(Dysk Google, OneDrive albo inny folder) i hasło.",
+        "Na telefonie zainstaluj aplikację tego samego dysku i zaloguj się na to samo konto (iCloud Drive też "
+        "działa, jeśli komputer ma iCloud). Wpisz tu to samo hasło.",
+        "iPhone: „Pobierz dane z komputera” (Pliki › Twój dysk › MatrixFinance › MatrixFinance.mfsync) i „Wyślij "
+        "zmiany na komputer” (Udostępnij › Zachowaj w Plikach › ten sam dysk › MatrixFinance). Na Androidzie "
+        "synchronizacja działa sama (wybór dysku raz).",
         "Komputer dopisze zmiany automatycznie (po zalogowaniu, co 2 minuty, Ctrl+Y). Każda zmiana trafia na "
         "komputer tylko raz — nawet gdy plik zapiszesz kilka razy.",
     ]
@@ -312,10 +319,11 @@ def build(app: Any) -> List[ft.Control]:
                                           vertical_alignment=ft.CrossAxisAlignment.START)
                                   for i, s in enumerate(steps, 1)], spacing=10)))
     out.append(card(p, ft.Column([
-        bold("Nie widzisz OneDrive przy pobieraniu?", 13, p.warning),
-        txt("Otwórz aplikację OneDrive › MatrixFinance › przy pliku MatrixFinance.mfsync „Więcej” (trzy kropki) › „Pobierz” (zapisze się "
-            "w Pobranych), a potem w Matrix Finance wybierz go z folderu Pobrane.", 12, p.text),
+        bold("Nie widzisz swojego dysku przy pobieraniu?", 13, p.warning),
+        txt("W aplikacji Pliki › Przeglądaj › „…” › Edytuj włącz swój dysk (aplikacja dysku musi być zainstalowana). "
+            "Albo w aplikacji dysku przy pliku MatrixFinance.mfsync wybierz „Pobierz” / „Otwórz w…” i potem wskaż go "
+            "tutaj z Pobranych.", 12, p.text),
     ], spacing=4)))
     out.append(banner(p, ft.Icons.LOCK_OUTLINE, "Pliki są szyfrowane hasłem synchronizacji (AES). Bez hasła nikt "
-                      "nie odczyta Twoich danych z OneDrive.", p.accent_dim))
+                      "nie odczyta Twoich danych z chmury.", p.accent_dim))
     return out

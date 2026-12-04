@@ -29,7 +29,7 @@ SECTIONS: List[Tuple[str, str, Any, str]] = [
     ("reports", "Raporty", ft.Icons.ASSESSMENT_OUTLINED, "bilans, trend, TOP, druk, CSV, TXT, archiwum"),
     ("analysis", "Analiza i doradca", ft.Icons.INSIGHTS, "prognoza, tempo wydatków, wskazówki"),
     ("search", "Szukaj wszędzie", ft.Icons.SEARCH, "transakcje, konta, koperty, cele, płatności"),
-    ("sync", "Kopia zapasowa", ft.Icons.BACKUP_OUTLINED, "zaszyfrowana kopia w Plikach / OneDrive"),
+    ("sync", "Kopia zapasowa", ft.Icons.BACKUP_OUTLINED, "zaszyfrowana kopia w Twojej chmurze"),
     ("settings", "Ustawienia", ft.Icons.SETTINGS_OUTLINED, "motyw, miesiąc, PIN, stany początkowe, dane"),
     ("help", "Pomoc", ft.Icons.HELP_OUTLINE, "co gdzie jest i jak działa"),
 ]

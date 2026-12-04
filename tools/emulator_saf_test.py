@@ -7,15 +7,16 @@ Steruje aplikacją przez drzewo dostępności (uiautomator — Flutter udostępn
 
 A. Kopia zapasowa (bez komputera) — miejsce wybierane RAZ, potem zapis bez pytania:
   1. „Zacznij — bez komputera” › Kopia zapasowa › hasło,
-  2. „Nowy plik w innym miejscu” › okno „Zapisz jako” (Pobrane) › Zapisz — plik niepusty,
-  3. „Wskaż inny plik” › okno „Otwórz” › ten sam plik (istniejący plik z prawem zapisu),
+  2. wybór dysku „Inne miejsce” › „Zapisz plik kopii” › okno „Zapisz jako” (Pobrane) › Zapisz — plik niepusty,
+  3. „Zmień miejsce” › „Inne miejsce” › „Plik już tam jest — wskaż go” › okno „Otwórz” › ten sam plik,
   4. „Zapisz kopię teraz” — zapis BEZ okna wyboru (plik się zmienia),
   5. zmiana danych (budżet koperty) — kopia zapisuje się SAMA po chwili.
 
 B. Obieg telefon ↔ komputer (jak z Dyskiem Google; „komputer” = ten sam silnik, tools/pc_sim.py):
   1. komputer zapisuje MatrixFinance.mfsync w folderze (tu: Pobrane w emulatorze),
-  2. telefon: „Połącz z programem na komputerze” › hasło › JEDEN przycisk „Wskaż folder na Dysku Google”
-     › „Otwórz” MatrixFinance.mfsync (dane wczytane od razu) › „Zapisz” telefon-XXXXXX.mfops obok,
+  2. telefon: „Połącz z programem na komputerze” › hasło › przycisk dysku (Dysk Google) › „Otwórz”
+     MatrixFinance.mfsync (dane wczytane od razu; plik leży w pamięci telefonu, więc krok 2 dopasowuje się do niego)
+     › „Zapisz” telefon-XXXXXX.mfops obok,
   3. wydatek na telefonie — plik zmian zapisuje się SAM; komputer go przyjmuje (wydatek jest w bazie komputera),
   4. komputer zapisuje nowe dane — telefon po powrocie do aplikacji wczytuje je SAM i zmiana znika z listy
      „Czeka na komputer” (bez żadnego ręcznego wysyłania ani pobierania).
@@ -186,7 +187,7 @@ def solo_backup() -> None:
             print("Ekran się nie zmienił — ponawiam dotknięcie „Zacznij — bez komputera”")
     shot("pulpit")
     tap_text(r"^\s*Kopia zapasowa\s*$", wait=3)
-    find(r"Raz wskaż plik kopii|Utwórz plik w OneDrive")
+    find(r"Gdzie zapisywać kopię")
     shot("kopia_zapasowa")
 
     field = next((n for n in nodes() if n.get("class") == "android.widget.EditText"), None)
@@ -196,7 +197,10 @@ def solo_backup() -> None:
     type_text("haslo1234")
     hide_keyboard()
 
-    tap_text(r"Nowy plik w innym miejscu", wait=4, scroll=True)
+    tap_text(r"^\s*Inne miejsce", wait=3, scroll=True)  # wybór dysku: inne miejsce (pamięć telefonu)
+    find(r"Kopia zapasowa — Inne miejsce", timeout=20)
+    shot("kopia_dysk")
+    tap_text(r"^\s*Zapisz plik kopii\s*$", wait=4)
     shot("okno_systemowe")
     pkg = current_package()
     print("Okno wyboru:", pkg)
@@ -212,9 +216,11 @@ def solo_backup() -> None:
     print(f"ZAPIS 1 (nowy plik w oknie „Zapisz jako”): {size} B ✓")
     shot("zapamietane")
 
-    # jak z OneDrive: wskazanie ISTNIEJĄCEGO pliku w oknie „Otwórz” z uprawnieniem zapisu
+    # jak z OneDrive: „Zmień miejsce” › dysk › „Plik już tam jest — wskaż go” (okno „Otwórz”, prawo zapisu)
     time.sleep(2)
-    tap_text(r"Wskaż inny plik", wait=4, scroll=True)
+    tap_text(r"^\s*Zmień miejsce\s*$", wait=3, scroll=True)
+    tap_text(r"^\s*Inne miejsce", wait=3)
+    tap_text(r"^\s*Plik już tam jest — wskaż go\s*$", wait=4)
     shot("okno_otworz")
     try:
         entry = find(r"^\s*MatrixFinance-kopia\.mfx\s*$", timeout=12)
@@ -367,8 +373,8 @@ def pc_sync() -> None:
     type_text(PASSWORD)
     hide_keyboard()
 
-    # JEDEN przycisk: dwa systemowe okna (Dysk Google pozwala wskazywać pliki, nie foldery)
-    tap_text(r"^\s*Wskaż folder na Dysku Google\s*$", wait=3, scroll=True)
+    # wybór dysku „Dysk Google”, a plik leży w pamięci telefonu — krok 2 dopasowuje się do miejsca pliku
+    tap_text(r"^\s*Dysk Google\s*$", wait=3, scroll=True)
     find(r"Krok 1 z 2", timeout=20)
     shot("pc_krok1")
     tap_text(r"^\s*Wskaż plik\s*$", wait=4)
@@ -382,7 +388,7 @@ def pc_sync() -> None:
     ops_path = f"{DL}/{ops}"
     wait_for(lambda: stat(ops_path)[0] > 50, 40, "Plik zmian jest pusty (zapis próbny nie zadziałał)")
     find(r"^\s*Synchronizuj teraz\s*$", timeout=40, scroll=True)
-    print(f"POŁĄCZONO jednym przyciskiem: {ops} ({stat(ops_path)[0]} B) ✓")
+    print(f"POŁĄCZONO (wybór dysku): {ops} ({stat(ops_path)[0]} B) ✓")
     shot("pc_polaczono")
     if any(re.search(r"Czeka na komputer", label(n)) for n in nodes()):
         raise SystemExit("Po połączeniu są zmiany czekające — nie powinno ich być")
