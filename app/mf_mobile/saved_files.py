@@ -38,6 +38,16 @@ PROVIDERS = {
 }
 
 
+def stamp_ms(ms: Any) -> str:
+    """Czas z dostawcy plików (milisekundy) jako „dd.mm HH:MM:SS”; pusty, gdy brak."""
+    from datetime import datetime
+
+    try:
+        return datetime.fromtimestamp(int(ms) / 1000).strftime("%d.%m %H:%M:%S") if ms else ""
+    except (TypeError, ValueError, OSError):
+        return ""
+
+
 def provider_label(authority: str) -> str:
     a = (authority or "").lower()
     if "skydrive" in a or "onedrive" in a or "microsoft" in a:
@@ -202,6 +212,7 @@ class SavedFiles:
         st.set_setting(self._key(role, "persisted"), "1" if info.get("persisted", True) else "0")
         st.set_setting(self._key(role, "error"), "")
         st.set_setting(self._key(role, "ok"), "")
+        st.set_setting(self._key(role, "cloud_modified"), stamp_ms(info.get("modified")))
         warn = ""
         if role == OPS and name and not LIVE_OPS.match(name):
             warn = (f"Nazwa różni się od {sync.ops_file_name()} — komputer po przetworzeniu przeniesie ten plik "
@@ -223,21 +234,37 @@ class SavedFiles:
             pass
 
     def forget(self, role: str) -> None:
-        for what in ("uri", "name", "authority", "persisted", "error", "ok", "warning"):
+        for what in ("uri", "name", "authority", "persisted", "error", "ok", "warning", "cloud_modified"):
             self.store.set_setting(self._key(role, what), "")
 
     # ------------------------------------------------------------------ zapis / odczyt bez pytania
 
-    async def write(self, role: str, data: bytes) -> None:
+    async def write(self, role: str, data: bytes) -> bytes:
+        """Zapis bez pytania + odczyt kontrolny. Zwraca bajty, które naprawdę są w pliku."""
         start = time.monotonic()
+        uri = self.uri(role)
         try:
-            await self.saf.write(self.uri(role), data)
+            await self.saf.write(uri, data)
+            back = await self.saf.read(uri)  # odczyt kontrolny — czy dostawca zapisał dokładnie to
+            if back != data and len(back) > len(data) and back[:len(data)] == data:
+                # Dostawca nie obciął pliku (np. OneDrive): na końcu została reszta starej treści. Dopełnienie
+                # spacjami do tej samej długości — deszyfrowanie (base64) pomija spacje, więc plik jest poprawny
+                # także dla starszych wersji programu na komputerze.
+                diag.log(self.store, f"{role}: dostawca nie skrócił pliku ({len(back)} B zamiast {len(data)} B) — "
+                                     "dopełniam spacjami")
+                data = data + b" " * (len(back) - len(data))
+                await self.saf.write(uri, data)
+                back = await self.saf.read(uri)
+            if back != data:
+                diag.log(self.store, f"{role}: UWAGA odczyt kontrolny różny ({len(back)} B, sha "
+                                     f"{hashlib.sha256(back).hexdigest()[:10]}) — dostawca podaje inną treść")
         except Exception as e:
             self._fail(role, e, "zapis")
         diag.log(self.store, f"{role}: zapisano {len(data)} B w {time.monotonic() - start:.1f} s "
                              f"(sha {hashlib.sha256(data).hexdigest()[:10]}) → {self.label(role)}")
         self.store.set_setting(self._key(role, "ok"), sync.now_iso())
         self.store.set_setting(self._key(role, "error"), "")
+        return data
 
     async def read(self, role: str) -> bytes:
         start = time.monotonic()
@@ -313,6 +340,7 @@ class SavedFiles:
     async def _pull(self, store: Any, report: FilesReport, force: bool) -> None:
         raw = await self.read(SNAPSHOT)
         digest = hashlib.sha256(raw).hexdigest()
+        cloud = await self._cloud_modified(SNAPSHOT)
         if not raw:
             diag.log(store, "dane z komputera: plik PUSTY (jeszcze nie pobrany przez aplikację dysku?)")
         elif force or digest != store.setting(SET_SNAPSHOT_DIGEST):
@@ -330,7 +358,22 @@ class SavedFiles:
                             f"potwierdzone {result.confirmed}, ponowione {result.replayed}, "
                             f"odrzucone {len(result.rejected)}, nieudane {len(result.failed)}")
         else:
-            diag.log(store, "dane z komputera: bez zmian od ostatniego odczytu")
+            diag.log(store, "dane z komputera: bez zmian od ostatniego odczytu"
+                            + (f" (plik w telefonie: {cloud})" if cloud else ""))
+
+    async def _cloud_modified(self, role: str) -> str:
+        """Data zmiany pliku wg dostawcy (aplikacji dysku w telefonie) — zapamiętana do pokazania na ekranie.
+        Starsza niż zapis na komputerze = aplikacja dysku jeszcze nie pobrała nowej wersji."""
+        try:
+            info = await self.saf.info(self.uri(role))
+            stamp = stamp_ms(info.get("modified"))
+        except Exception:
+            return ""
+        self.store.set_setting(self._key(role, "cloud_modified"), stamp)
+        return stamp
+
+    def cloud_modified(self, role: str) -> str:
+        return self.store.setting(self._key(role, "cloud_modified"))
 
     async def restore_bytes(self) -> bytes:
         """Bez komputera: zawartość zapamiętanej kopii (do przywrócenia)."""
@@ -363,7 +406,7 @@ class SavedFiles:
                         out.append(f"   odczyt: {len(raw)} B, NIE da się odszyfrować ✗ ({e})")
                     continue
                 data = store.backup_bytes() if role == BACKUP else store.ops_file()[1]
-                await self.write(role, data)
+                data = await self.write(role, data)
                 back = await self.read(role)
                 same = hashlib.sha256(back).digest() == hashlib.sha256(data).digest()
                 out.append(f"   zapis {len(data)} B i odczyt kontrolny: {'zgodne ✓' if same else f'RÓŻNE ✗ ({len(back)} B)'}")

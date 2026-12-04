@@ -110,6 +110,8 @@ def report(app: Any) -> str:
         title = {SNAPSHOT: "Dane z komputera", OPS: "Plik zmian"}.get(role, "Kopia")
         lines.append(f"{title}: {files.label(role)} · trwałe={'tak' if files.persisted(role) else 'NIE'} · "
                      f"ostatnio OK: {sync.format_stamp(files.last_ok(role)) if files.last_ok(role) else '—'}"
+                     + (f" · plik zmieniony (wg dostawcy): {files.cloud_modified(role)}"
+                        if files.cloud_modified(role) else "")
                      + (f" · BŁĄD: {files.error(role)}" if files.error(role) else ""))
         lines.append(f"   adres: {short_uri(files.uri(role))}")
     lines.append("")

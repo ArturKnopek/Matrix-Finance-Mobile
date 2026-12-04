@@ -232,6 +232,46 @@ async def finish(app: Any) -> bool:
     return True
 
 
+def refresh_start(app: Any) -> None:
+    """„Pobierz świeży plik z komputera”: aplikacja dysku w telefonie (zwłaszcza OneDrive) potrafi długo podawać
+    starą wersję pliku. Okno „Otwórz” odświeża folder u dostawcy — po wskazaniu pliku odczyt jest świeży."""
+    place = app.files.place() or clouds.CLOUDS[clouds.chosen(app.store)].name
+    _dialog(app, "Pobierz świeży plik z komputera", [
+        f"Otworzy się okno plików w folderze synchronizacji ({place}).",
+        "Pociągnij listę w dół (odświeża folder), sprawdź godzinę przy "
+        f"{sync.SNAPSHOT_FILE} — powinna być taka jak ostatni zapis na komputerze — i dotknij ten plik.",
+        "Jeśli godzina jest starsza, aplikacja dysku w telefonie jeszcze nie pobrała nowej wersji: otwórz ją "
+        "(np. OneDrive › folder MatrixFinance), odśwież i spróbuj ponownie.",
+    ], ("Otwórz okno", refresh_snapshot))
+
+
+async def refresh_snapshot(app: Any) -> bool:
+    files, store = app.files, app.store
+    diag.log(store, "pobranie świeżego pliku z komputera — okno „Otwórz”")
+    try:
+        if not await files.choose(SNAPSHOT, initial_uri=files.uri(SNAPSHOT) or None):
+            app.toast("Anulowano — nic nie zmieniono.")
+            return False
+        report = await files.pull(force=True)
+    except (FilesError, sync.SyncError) as e:
+        app.render()
+        app.toast(str(e), error=True)
+        return False
+    except Exception as e:
+        diag.log(store, f"pobranie świeżego pliku — błąd {e}")
+        app.toast(f"Nie udało się: {e}", error=True)
+        return False
+    app.sync_status = report.text().capitalize()
+    app.render()
+    if not same_place(app):
+        app.toast("Uwaga: wskazany plik jest u innego dostawcy niż plik zmian telefonu — komputer nie zobaczy "
+                  "zmian z telefonu. Użyj „Zmień dysk / folder”.", error=True)
+    else:
+        app.toast(f"Wczytano dane z komputera z {sync.format_stamp(report.snapshot_at)}"
+                  + (f" (plik zmieniony {files.cloud_modified(SNAPSHOT)})." if files.cloud_modified(SNAPSHOT) else "."))
+    return True
+
+
 # ---------------------------------------------------------------------------- kopia zapasowa (bez komputera)
 
 def backup_start(app: Any, cloud: str) -> None:

@@ -40,7 +40,8 @@ CLOUDS = {
     ONEDRIVE: Cloud(ONEDRIVE, "OneDrive", ft.Icons.CLOUD_OUTLINED,
                     "menu (trzy kreski) › OneDrive › folder MatrixFinance",
                     tip="W aplikacji OneDrive przy folderze MatrixFinance włącz „Zawsze zachowuj na tym urządzeniu” — "
-                        "wtedy zapis z innych aplikacji szybciej dociera do chmury.",
+                        "OneDrive w telefonie częściej pobiera wtedy nowe wersje plików z komputera i szybciej "
+                        "wysyła zmiany z telefonu.",
                     can_create=False, pc="OneDrive, folder np. C:\\Users\\…\\OneDrive\\MatrixFinance"),
     OTHER: Cloud(OTHER, "Inne miejsce", ft.Icons.FOLDER_OUTLINED,
                  "menu (trzy kreski) › wybierz miejsce (Dropbox, pamięć telefonu, karta SD…) › folder MatrixFinance",

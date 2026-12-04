@@ -1,5 +1,16 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.8.2 — poprawki dla OneDrive:**
+* **Plik zmian telefonu nie jest już psuty przy krótszym zapisie.** OneDrive w telefonie nie skracał pliku przy
+  nadpisaniu — gdy nowa treść była krótsza, na końcu zostawała reszta starej i komputer nie mógł odczytać pliku.
+  Teraz plik jest jawnie obcinany, a po każdym zapisie jest odczyt kontrolny; gdy dostawca mimo to zostawi
+  końcówkę, aplikacja dopełnia plik spacjami (odszyfrowanie je pomija — działa też ze starszym programem na komputer).
+* **Widać, którą wersję pliku z komputera podaje aplikacja dysku**: „Plik z komputera w telefonie: zmieniony …”
+  (Synchronizacja, raport diagnostyki, dziennik).
+* **„Pobierz świeży plik z komputera”** — okno plików odświeża folder u dostawcy i wczytuje najnowszą wersję, gdy
+  aplikacja dysku w telefonie (np. OneDrive) trzyma jeszcze starą. Przed każdym odczytem aplikacja prosi też
+  dostawcę o odświeżenie pliku.
+
 **Nowe w 1.8.1 — wybór dysku zamiast jednego dysku na sztywno:**
 * **Synchronizacja z komputerem** i **kopia zapasowa**: przyciski **Dysk Google · OneDrive · Inne miejsce** (Dropbox,
   pamięć telefonu, karta SD…). Kroki dopasowują się do dysku, na którym naprawdę leży wskazany plik: zwykle okno

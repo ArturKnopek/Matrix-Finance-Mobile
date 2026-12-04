@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 
@@ -261,29 +262,70 @@ public class FletSafPlugin implements FlutterPlugin, MethodChannel.MethodCallHan
     // ------------------------------------------------------------------ pliki
 
     private int writeBytes(Uri uri, byte[] data) throws IOException {
+        // Nadpisanie CAŁEGO pliku. Niektórzy dostawcy (np. OneDrive) nie obcinają pliku przy trybie "wt"/"w" —
+        // krótszy zapis zostawiał wtedy na końcu resztę starej treści. Dlatego po zapisie plik jest obcinany
+        // jawnie do długości danych (gdy dostawca daje zwykły plik; przy potoku obcięcie nie jest potrzebne).
         ContentResolver resolver = context.getContentResolver();
-        OutputStream os = null;
-        try {
-            os = resolver.openOutputStream(uri, "wt"); // zapis z obcięciem (nadpisanie całego pliku)
-        } catch (Exception e) {
-            os = null;
+        ParcelFileDescriptor pfd = null;
+        for (String mode : new String[]{"wt", "rwt", "w", "rw"}) {
+            try {
+                pfd = resolver.openFileDescriptor(uri, mode);
+            } catch (Exception e) {
+                pfd = null;
+            }
+            if (pfd != null) {
+                break;
+            }
         }
-        if (os == null) {
-            os = resolver.openOutputStream(uri, "w");
+        if (pfd == null) {
+            OutputStream os = null;
+            try {
+                os = resolver.openOutputStream(uri, "wt");
+            } catch (Exception e) {
+                os = null;
+            }
+            if (os == null) {
+                os = resolver.openOutputStream(uri, "w");
+            }
+            if (os == null) {
+                throw new IOException("Nie można otworzyć pliku do zapisu.");
+            }
+            try {
+                os.write(data);
+                os.flush();
+            } finally {
+                os.close();
+            }
+            return data.length;
         }
-        if (os == null) {
-            throw new IOException("Nie można otworzyć pliku do zapisu.");
-        }
+        ParcelFileDescriptor.AutoCloseOutputStream os = new ParcelFileDescriptor.AutoCloseOutputStream(pfd);
         try {
             os.write(data);
             os.flush();
+            try {
+                os.getChannel().truncate(data.length);
+            } catch (Exception ignored) {
+                // potok (nie zwykły plik) — dostawca sam zapisuje dokładnie to, co dostał
+            }
+            try {
+                os.getFD().sync();
+            } catch (Exception ignored) {
+                // nie każdy deskryptor pozwala na sync
+            }
         } finally {
-            os.close();
+            os.close(); // zamyka też pfd — dostawca dostaje sygnał „zapisano” (np. wysyłka do chmury)
         }
         return data.length;
     }
 
     private byte[] readBytes(Uri uri) throws IOException {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try { // prośba do dostawcy (np. aplikacji dysku) o świeżą wersję pliku — jak „pociągnij, by odświeżyć”
+                context.getContentResolver().refresh(uri, null, null);
+            } catch (Exception ignored) {
+                // dostawca bez odświeżania — odczyt tego, co ma
+            }
+        }
         InputStream is = context.getContentResolver().openInputStream(uri);
         if (is == null) {
             throw new IOException("Nie można otworzyć pliku do odczytu.");

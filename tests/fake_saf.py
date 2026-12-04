@@ -18,6 +18,8 @@ class FakeSaf:
         self.authority = ONEDRIVE
         self.initial_uri = None
         self.created: list = []
+        self.truncate = True  # False: zapis krótszych danych zostawia końcówkę starej treści (jak OneDrive)
+        self.modified: dict = {}  # uri -> czas zmiany (ms) podawany przez dostawcę
 
     @staticmethod
     def uri_for(name: str) -> str:
@@ -29,8 +31,11 @@ class FakeSaf:
         return uri
 
     def _info(self, uri: str) -> dict:
-        return {"uri": uri, "name": uri.rsplit("%2F", 1)[-1], "authority": self.authority, "persisted": self.persist,
-                "can_read": True, "can_write": self.can_write}
+        out = {"uri": uri, "name": uri.rsplit("%2F", 1)[-1], "authority": self.authority, "persisted": self.persist,
+               "can_read": True, "can_write": self.can_write}
+        if uri in self.modified:
+            out["modified"] = self.modified[uri]
+        return out
 
     async def create_document(self, name: str, mime: str = "application/octet-stream", initial_uri=None):
         self.initial_uri = initial_uri
@@ -49,7 +54,9 @@ class FakeSaf:
     async def write(self, uri: str, data: bytes) -> int:
         if self.fail:
             raise RuntimeError(self.fail)
-        self.files[uri] = bytes(data)
+        old = self.files.get(uri, b"")
+        data = bytes(data)
+        self.files[uri] = data if self.truncate else data + old[len(data):]
         self.writes += 1
         return len(data)
 

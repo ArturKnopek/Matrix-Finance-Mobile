@@ -103,9 +103,24 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
         last = store.setting("local_files_last")
         if last:
             rows.append(txt(f"Ostatnia synchronizacja: {sync.format_stamp(last)}", 12, p.muted))
+        cloud = files.cloud_modified(SNAPSHOT)
+        if cloud:
+            rows.append(txt(f"Plik z komputera w telefonie ({place}): zmieniony {cloud}. Jeśli komputer zapisał "
+                            f"później, aplikacja {place} jeszcze nie pobrała nowej wersji — dotknij „Pobierz świeży "
+                            "plik z komputera”.", 12, p.muted))
         if app.sync_status:
             rows.append(txt(app.sync_status, 12, p.warning if "błąd" in app.sync_status.lower() else p.muted))
         rows.append(primary_button(p, "Synchronizuj teraz", sync_now, ft.Icons.SYNC))
+
+        def fresh(e: Any) -> None:
+            if save_password():
+                connect.refresh_start(app)
+
+        rows.append(ft.Row([ft.TextButton(content="Pobierz świeży plik z komputera", icon=ft.Icons.REFRESH,
+                                          on_click=fresh, style=ft.ButtonStyle(color=p.accent))],
+                           alignment=ft.MainAxisAlignment.CENTER, wrap=True))
+        if clouds.kind_of(store.setting(f"local_files_{SNAPSHOT}_authority")) == clouds.ONEDRIVE:
+            rows.append(txt(clouds.CLOUDS[clouds.ONEDRIVE].tip, 12, p.muted))
         rows.append(ft.Row([
             ft.Switch(value=files.auto, active_color=p.accent,
                       on_change=lambda e: (files.set_auto(bool(e.control.value)), app.render())),

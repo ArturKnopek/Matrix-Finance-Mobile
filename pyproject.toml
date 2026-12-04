@@ -1,6 +1,6 @@
 [project]
 name = "matrix-finance-mobile"
-version = "1.8.1"
+version = "1.8.2"
 description = "Matrix Finance — budżet domowy z oszczędzaniem kopertowym (Android, iPhone), kopia i synchronizacja przez OneDrive"
 readme = "README.md"
 requires-python = ">=3.12"
