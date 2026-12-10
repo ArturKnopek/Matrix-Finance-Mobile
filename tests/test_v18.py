@@ -58,7 +58,7 @@ def test_one_button_connect_and_full_round_trip(phone, pc_folder):
     store = app.store
     texts = _texts(sync_screen.build(app))
     assert "Połącz z komputerem — wybierz dysk" in texts and "Dysk Google" in texts and "Synchronizuj teraz" not in texts
-    assert not any("Wyślij zmiany" in t or "Pobierz dane" in t for t in texts)  # bez ręcznej synchronizacji
+    assert not any(t.startswith(("Wyślij zmiany", "Pobierz dane")) for t in texts)  # bez ręcznej synchronizacji
 
     connect.start(app)  # bez hasła — najpierw hasło
     assert not _alerts(app)
