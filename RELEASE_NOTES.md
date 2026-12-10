@@ -1,5 +1,13 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.8.3 — poprawka zapisu w OneDrive:**
+* Naprawiony błąd z 1.8.2: „write failed: EBADF (Bad file descriptor)” przy zapisie pliku zmian w OneDrive.
+  OneDrive dla części trybów otwarcia daje plik tylko do odczytu — teraz każdy tryb jest sprawdzany prawdziwym
+  zapisem, a przy błędzie aplikacja próbuje następnego (jak w 1.8.1, ale z obcięciem starej końcówki).
+* Nieudany zapis pliku zmian nie blokuje już wczytania danych z komputera (zmiana z telefonu czeka i idzie przy
+  następnej synchronizacji).
+* Dziennik diagnostyki pokazuje tryb zapisu i ewentualne nieudane próby.
+
 **Nowe w 1.8.2 — poprawki dla OneDrive:**
 * **Plik zmian telefonu nie jest już psuty przy krótszym zapisie.** OneDrive w telefonie nie skracał pliku przy
   nadpisaniu — gdy nowa treść była krótsza, na końcu zostawała reszta starej i komputer nie mógł odczytać pliku.

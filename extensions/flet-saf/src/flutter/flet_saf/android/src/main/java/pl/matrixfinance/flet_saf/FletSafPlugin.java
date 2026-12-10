@@ -129,8 +129,8 @@ public class FletSafPlugin implements FlutterPlugin, MethodChannel.MethodCallHan
                 final byte[] data = call.argument("data");
                 io.execute(() -> {
                     try {
-                        int size = writeBytes(Uri.parse(uri), data != null ? data : new byte[0]);
-                        main.post(() -> result.success(size));
+                        Map<String, Object> written = writeBytes(Uri.parse(uri), data != null ? data : new byte[0]);
+                        main.post(() -> result.success(written));
                     } catch (Exception e) {
                         main.post(() -> result.error("write_failed", describe(e), null));
                     }
@@ -261,61 +261,101 @@ public class FletSafPlugin implements FlutterPlugin, MethodChannel.MethodCallHan
 
     // ------------------------------------------------------------------ pliki
 
-    private int writeBytes(Uri uri, byte[] data) throws IOException {
-        // Nadpisanie CAŁEGO pliku. Niektórzy dostawcy (np. OneDrive) nie obcinają pliku przy trybie "wt"/"w" —
-        // krótszy zapis zostawiał wtedy na końcu resztę starej treści. Dlatego po zapisie plik jest obcinany
-        // jawnie do długości danych (gdy dostawca daje zwykły plik; przy potoku obcięcie nie jest potrzebne).
+    private Map<String, Object> writeBytes(Uri uri, byte[] data) throws IOException {
+        // Nadpisanie CAŁEGO pliku. Dostawcy różnie obsługują tryby otwarcia:
+        //  * OneDrive nie przyjmuje "wt", przy "w" nie skraca pliku (zostaje końcówka starej treści),
+        //    a dla trybów z "r" daje deskryptor tylko do odczytu (zapis kończy się EBADF).
+        // Dlatego: kolejne tryby, każdy sprawdzony prawdziwym zapisem (błąd zapisu = następny tryb), a po zapisie
+        // jawne obcięcie pliku do długości danych (gdy to zwykły plik; przy potoku nie jest potrzebne).
         ContentResolver resolver = context.getContentResolver();
-        ParcelFileDescriptor pfd = null;
-        for (String mode : new String[]{"wt", "rwt", "w", "rw"}) {
+        StringBuilder tried = new StringBuilder();
+        for (String mode : new String[]{"wt", "w", "rwt", "rw"}) {
+            ParcelFileDescriptor pfd;
             try {
                 pfd = resolver.openFileDescriptor(uri, mode);
             } catch (Exception e) {
-                pfd = null;
+                note(tried, mode, describe(e));
+                continue;
             }
-            if (pfd != null) {
-                break;
+            if (pfd == null) {
+                note(tried, mode, "brak deskryptora");
+                continue;
             }
-        }
-        if (pfd == null) {
-            OutputStream os = null;
+            ParcelFileDescriptor.AutoCloseOutputStream os = new ParcelFileDescriptor.AutoCloseOutputStream(pfd);
+            boolean truncated = false;
             try {
-                os = resolver.openOutputStream(uri, "wt");
+                os.write(data);
+                os.flush();
+                try {
+                    java.nio.channels.FileChannel ch = os.getChannel();
+                    if (ch.size() > data.length) {
+                        ch.truncate(data.length);
+                        truncated = true;
+                    }
+                } catch (Exception ignored) {
+                    // potok (nie zwykły plik) — dostawca sam zapisuje dokładnie to, co dostał
+                }
+                try {
+                    os.getFD().sync();
+                } catch (Exception ignored) {
+                    // nie każdy deskryptor pozwala na sync
+                }
             } catch (Exception e) {
-                os = null;
+                note(tried, mode, describe(e));
+                try {
+                    os.close();
+                } catch (Exception ignored) {
+                    // i tak próbujemy następnego trybu
+                }
+                continue;
+            }
+            os.close(); // zamyka też pfd — dostawca dostaje sygnał „zapisano” (np. wysyłka do chmury)
+            return writeResult(data.length, mode, truncated, tried);
+        }
+        for (String mode : new String[]{"wt", "w"}) { // jak w starszych wersjach: strumień od ContentResolver
+            OutputStream os;
+            try {
+                os = resolver.openOutputStream(uri, mode);
+            } catch (Exception e) {
+                note(tried, "strumień " + mode, describe(e));
+                continue;
             }
             if (os == null) {
-                os = resolver.openOutputStream(uri, "w");
-            }
-            if (os == null) {
-                throw new IOException("Nie można otworzyć pliku do zapisu.");
+                note(tried, "strumień " + mode, "brak strumienia");
+                continue;
             }
             try {
                 os.write(data);
                 os.flush();
-            } finally {
-                os.close();
+            } catch (Exception e) {
+                note(tried, "strumień " + mode, describe(e));
+                try {
+                    os.close();
+                } catch (Exception ignored) {
+                    // następna próba
+                }
+                continue;
             }
-            return data.length;
+            os.close();
+            return writeResult(data.length, "strumień " + mode, false, tried);
         }
-        ParcelFileDescriptor.AutoCloseOutputStream os = new ParcelFileDescriptor.AutoCloseOutputStream(pfd);
-        try {
-            os.write(data);
-            os.flush();
-            try {
-                os.getChannel().truncate(data.length);
-            } catch (Exception ignored) {
-                // potok (nie zwykły plik) — dostawca sam zapisuje dokładnie to, co dostał
-            }
-            try {
-                os.getFD().sync();
-            } catch (Exception ignored) {
-                // nie każdy deskryptor pozwala na sync
-            }
-        } finally {
-            os.close(); // zamyka też pfd — dostawca dostaje sygnał „zapisano” (np. wysyłka do chmury)
+        throw new IOException("Nie udało się zapisać pliku w żadnym trybie (" + tried + ")");
+    }
+
+    private static void note(StringBuilder tried, String mode, String what) {
+        if (tried.length() > 0) {
+            tried.append("; ");
         }
-        return data.length;
+        tried.append(mode).append(": ").append(what);
+    }
+
+    private static Map<String, Object> writeResult(int size, String mode, boolean truncated, StringBuilder tried) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("size", size);
+        m.put("mode", mode);
+        m.put("truncated", truncated);
+        m.put("tried", tried.toString());
+        return m;
     }
 
     private byte[] readBytes(Uri uri) throws IOException {

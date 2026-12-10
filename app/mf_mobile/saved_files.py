@@ -38,6 +38,18 @@ PROVIDERS = {
 }
 
 
+def _write_note(result: Any) -> str:
+    """Opis zapisu z rozszerzenia (tryb otwarcia, obcięcie, nieudane próby) do dziennika diagnostyki."""
+    if not isinstance(result, dict):
+        return ""
+    out = f", tryb {result.get('mode')}" if result.get("mode") else ""
+    if result.get("truncated"):
+        out += ", obcięto starą końcówkę"
+    if result.get("tried"):
+        out += f", wcześniejsze próby: {result['tried']}"
+    return out
+
+
 def stamp_ms(ms: Any) -> str:
     """Czas z dostawcy plików (milisekundy) jako „dd.mm HH:MM:SS”; pusty, gdy brak."""
     from datetime import datetime
@@ -243,8 +255,9 @@ class SavedFiles:
         """Zapis bez pytania + odczyt kontrolny. Zwraca bajty, które naprawdę są w pliku."""
         start = time.monotonic()
         uri = self.uri(role)
+        how = ""
         try:
-            await self.saf.write(uri, data)
+            how = _write_note(await self.saf.write(uri, data))
             back = await self.saf.read(uri)  # odczyt kontrolny — czy dostawca zapisał dokładnie to
             if back != data and len(back) > len(data) and back[:len(data)] == data:
                 # Dostawca nie obciął pliku (np. OneDrive): na końcu została reszta starej treści. Dopełnienie
@@ -261,7 +274,7 @@ class SavedFiles:
         except Exception as e:
             self._fail(role, e, "zapis")
         diag.log(self.store, f"{role}: zapisano {len(data)} B w {time.monotonic() - start:.1f} s "
-                             f"(sha {hashlib.sha256(data).hexdigest()[:10]}) → {self.label(role)}")
+                             f"(sha {hashlib.sha256(data).hexdigest()[:10]}{how}) → {self.label(role)}")
         self.store.set_setting(self._key(role, "ok"), sync.now_iso())
         self.store.set_setting(self._key(role, "error"), "")
         return data
@@ -317,14 +330,22 @@ class SavedFiles:
             pending = store.pending()
             diag.log(store, f"synchronizacja: zmian do wysłania {len(pending)}"
                             + (", tylko zapis" if upload_only else "") + (", wymuszona" if force else ""))
+            write_error: Optional[FilesError] = None
             if self.remembered(OPS) and (pending or force):  # force: zapis próbny zaraz po wskazaniu pliku
                 _, data = store.ops_file()
-                await self.write(OPS, data)
-                if pending:
-                    store.mark_sent()
-                report.uploaded = len(pending)
+                try:
+                    await self.write(OPS, data)
+                except FilesError as e:  # nieudany zapis nie blokuje odczytu danych z komputera
+                    write_error = e
+                else:
+                    if pending:
+                        store.mark_sent()
+                    report.uploaded = len(pending)
             if not upload_only and self.remembered(SNAPSHOT):
                 await self._pull(store, report, force)
+            if write_error is not None:
+                store.set_setting(SET_LAST, sync.now_iso())
+                raise write_error
         store.set_setting(SET_LAST, sync.now_iso())
         return report
 

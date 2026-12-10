@@ -28,8 +28,9 @@ class Saf(ft.Service):
         """Okno wyboru istniejącego pliku. None = anulowano."""
         return await self._invoke_method("open", {"mimes": mimes or [], "write": write, "initial": initial_uri})
 
-    async def write(self, uri: str, data: bytes) -> int:
-        """Nadpisuje zapamiętany plik (bez pytania). Zwraca liczbę zapisanych bajtów."""
+    async def write(self, uri: str, data: bytes) -> Any:
+        """Nadpisuje zapamiętany plik (bez pytania). Zwraca opis zapisu: {size, mode, truncated, tried}
+        (starsze wersje rozszerzenia: liczbę bajtów)."""
         return await self._invoke_method("write", {"uri": uri, "data": data})
 
     async def read(self, uri: str) -> bytes:
