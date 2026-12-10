@@ -28,7 +28,7 @@ def test_failed_ops_write_still_reads_pc_data(monkeypatch, pc_folder):
     saf.files[files.uri(SNAPSHOT)] = (folder / sync.SNAPSHOT_FILE).read_bytes()
     app.store.add_transaction("Wydatek", 12, "Jedzenie", "Karta", "Lidl")
     saf.fail_write_for = sync.ops_file_name()
-    with pytest.raises(FilesError, match="EBADF"):
+    with pytest.raises(FilesError, match="tylko do odczytu"):
         asyncio.run(files.sync())
     assert app.store.snapshot_at and app.store.snapshot_at >= first
     log = "\n".join(diag.entries(app.store))
@@ -50,3 +50,39 @@ def test_write_mode_is_logged(monkeypatch, pc_folder):
     asyncio.run(files.sync(force=True))
     line = [e for e in diag.entries(app.store) if "ops: zapisano" in e][-1]
     assert "tryb w" in line and "obcięto starą końcówkę" in line and "wt: FileNotFoundException" in line
+
+
+def test_read_only_file_shows_recreate_button_and_regular_write_skips_readback(monkeypatch, pc_folder):
+    from mf_mobile import connect
+    from mf_mobile.screens import sync_screen
+    from test_saved_files import _texts
+    from test_v181 import _actions, _title
+
+    app, saf = _make_app(monkeypatch, pc_mode=True)
+    _, folder = pc_folder
+    files = _connect(app, saf, folder)
+    saf.fail_write_for = sync.ops_file_name()
+    with pytest.raises(FilesError):
+        asyncio.run(files.sync(force=True))
+    texts = _texts(sync_screen.build(app))
+    assert "Utwórz plik zmian ponownie" in texts
+    assert any("tylko do odczytu" in t for t in texts) and not any("PlatformException" in t for t in texts)
+    assert "EBADF" in "\n".join(diag.entries(app.store))  # pełny tekst zostaje w dzienniku
+    # „Utwórz plik zmian ponownie” → krok pliku zmian dla dysku pliku z komputera (OneDrive: Udostępnij + wskazanie)
+    connect.recreate_ops(app)
+    assert _title(app) == "Plik zmian telefonu — od nowa" and "Utwórz plik" in _actions(app)
+    # zapis do zwykłego pliku (rozszerzenie samo obcina) — bez odczytu kontrolnego zaraz po zapisie
+    saf.fail_write_for = ""
+    saf.write_result = {"size": 1, "mode": "wt", "regular": True, "truncated": False, "fd": "plik, zapis", "tried": ""}
+    reads = []
+    real_read = saf.read
+
+    async def counting_read(uri):
+        reads.append(uri)
+        return await real_read(uri)
+
+    saf.read = counting_read
+    asyncio.run(files.sync(upload_only=True, force=True))
+    assert files.uri(OPS) not in reads and not files.error(OPS)
+    line = [e for e in diag.entries(app.store) if "ops: zapisano" in e][-1]
+    assert "tryb wt [plik, zapis]" in line

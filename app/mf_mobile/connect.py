@@ -232,6 +232,14 @@ async def finish(app: Any) -> bool:
     return True
 
 
+def recreate_ops(app: Any) -> None:
+    """„Utwórz plik zmian ponownie” — gdy dostawca przestał pozwalać na zapis do zapamiętanego pliku zmian."""
+    kind = clouds.kind_of(_authority(app, SNAPSHOT))
+    diag.log(app.store, f"plik zmian: tworzenie od nowa ({clouds.CLOUDS[kind].name})")
+    writable_step(app, OPS, kind, finish, "Plik zmian telefonu — od nowa",
+                  initial_uri=app.files.uri(SNAPSHOT) or None)
+
+
 def refresh_start(app: Any) -> None:
     """„Pobierz świeży plik z komputera”: aplikacja dysku w telefonie (zwłaszcza OneDrive) potrafi długo podawać
     starą wersję pliku. Okno „Otwórz” odświeża folder u dostawcy — po wskazaniu pliku odczyt jest świeży."""

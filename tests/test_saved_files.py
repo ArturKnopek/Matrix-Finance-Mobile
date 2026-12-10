@@ -193,7 +193,7 @@ def test_existing_onedrive_file_is_validated(solo):
     saf.can_write = False
     with pytest.raises(FilesError) as err:
         run(files.choose(BACKUP))
-    assert "Zawsze zachowuj" in str(err.value) and not files.remembered(BACKUP)
+    assert "nie pozwala na zapis" in str(err.value) and not files.remembered(BACKUP)
     saf.can_write = True
     assert run(files.choose(BACKUP))
     assert run(files.sync(force=True)).backup == "saved" and len(saf.files[saf.open_uri]) > 100

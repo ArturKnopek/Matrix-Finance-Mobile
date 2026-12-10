@@ -100,6 +100,11 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
                 rows.append(txt(f"Błąd: {files.error(role)}", 12, p.negative))
             if files.warning(role):
                 rows.append(txt(files.warning(role), 12, p.warning))
+        if files.error(OPS):
+            rows.append(ft.Row([ft.TextButton(
+                content="Utwórz plik zmian ponownie", icon=ft.Icons.NOTE_ADD_OUTLINED,
+                on_click=lambda e: connect.recreate_ops(app) if save_password() else None,
+                style=ft.ButtonStyle(color=p.accent))], alignment=ft.MainAxisAlignment.CENTER, wrap=True))
         last = store.setting("local_files_last")
         if last:
             rows.append(txt(f"Ostatnia synchronizacja: {sync.format_stamp(last)}", 12, p.muted))

@@ -5,6 +5,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.UriPermission;
+import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
@@ -13,10 +14,16 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.system.Os;
+import android.system.OsConstants;
+import android.system.StructStat;
 
 import androidx.annotation.NonNull;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -262,46 +269,55 @@ public class FletSafPlugin implements FlutterPlugin, MethodChannel.MethodCallHan
     // ------------------------------------------------------------------ pliki
 
     private Map<String, Object> writeBytes(Uri uri, byte[] data) throws IOException {
-        // Nadpisanie CAŁEGO pliku. Dostawcy różnie obsługują tryby otwarcia:
-        //  * OneDrive nie przyjmuje "wt", przy "w" nie skraca pliku (zostaje końcówka starej treści),
-        //    a dla trybów z "r" daje deskryptor tylko do odczytu (zapis kończy się EBADF).
-        // Dlatego: kolejne tryby, każdy sprawdzony prawdziwym zapisem (błąd zapisu = następny tryb), a po zapisie
-        // jawne obcięcie pliku do długości danych (gdy to zwykły plik; przy potoku nie jest potrzebne).
+        // Najpierw dokładnie tak jak do wersji 1.8.1 (z OneDrive działało): strumień od ContentResolver w trybie
+        // "wt", a gdy dostawca go nie przyjmie — "w". Potem inne tryby. Przed zapisem sprawdzamy, co dał dostawca
+        // (zwykły plik / potok, tylko do odczytu?) — plik tylko do odczytu pomijamy bez próby zapisu. Po zapisie
+        // do zwykłego pliku obcinamy go do długości danych (OneDrive przy "w" nie skraca pliku).
         ContentResolver resolver = context.getContentResolver();
         StringBuilder tried = new StringBuilder();
         for (String mode : new String[]{"wt", "w", "rwt", "rw"}) {
-            ParcelFileDescriptor pfd;
+            AssetFileDescriptor afd;
             try {
-                pfd = resolver.openFileDescriptor(uri, mode);
+                afd = resolver.openAssetFileDescriptor(uri, mode);
             } catch (Exception e) {
                 note(tried, mode, describe(e));
                 continue;
             }
-            if (pfd == null) {
-                note(tried, mode, "brak deskryptora");
+            if (afd == null) {
+                note(tried, mode, "brak pliku od dostawcy");
                 continue;
             }
-            ParcelFileDescriptor.AutoCloseOutputStream os = new ParcelFileDescriptor.AutoCloseOutputStream(pfd);
+            FdInfo fd = inspect(afd.getParcelFileDescriptor());
+            if (fd.readOnly) {
+                note(tried, mode, "dostawca dał plik TYLKO DO ODCZYTU (" + fd.text + ")");
+                closeQuietly(afd);
+                continue;
+            }
+            OutputStream os;
+            try {
+                os = afd.createOutputStream();
+            } catch (Exception e) {
+                note(tried, mode, describe(e) + " (" + fd.text + ")");
+                closeQuietly(afd);
+                continue;
+            }
             boolean truncated = false;
             try {
                 os.write(data);
                 os.flush();
-                try {
-                    java.nio.channels.FileChannel ch = os.getChannel();
-                    if (ch.size() > data.length) {
-                        ch.truncate(data.length);
-                        truncated = true;
+                if (fd.regular && afd.getDeclaredLength() < 0 && os instanceof FileOutputStream) {
+                    try {
+                        java.nio.channels.FileChannel ch = ((FileOutputStream) os).getChannel();
+                        if (ch.size() > data.length) {
+                            ch.truncate(data.length);
+                            truncated = true;
+                        }
+                    } catch (Exception e) {
+                        note(tried, mode + " obcięcie", describe(e));
                     }
-                } catch (Exception ignored) {
-                    // potok (nie zwykły plik) — dostawca sam zapisuje dokładnie to, co dostał
-                }
-                try {
-                    os.getFD().sync();
-                } catch (Exception ignored) {
-                    // nie każdy deskryptor pozwala na sync
                 }
             } catch (Exception e) {
-                note(tried, mode, describe(e));
+                note(tried, mode, describe(e) + " (" + fd.text + ")");
                 try {
                     os.close();
                 } catch (Exception ignored) {
@@ -309,37 +325,77 @@ public class FletSafPlugin implements FlutterPlugin, MethodChannel.MethodCallHan
                 }
                 continue;
             }
-            os.close(); // zamyka też pfd — dostawca dostaje sygnał „zapisano” (np. wysyłka do chmury)
-            return writeResult(data.length, mode, truncated, tried);
+            os.close(); // zamyka też deskryptor — dostawca dostaje sygnał „zapisano” (np. wysyłka do chmury)
+            Map<String, Object> m = new HashMap<>();
+            m.put("size", data.length);
+            m.put("mode", mode);
+            m.put("truncated", truncated);
+            m.put("regular", fd.regular);
+            m.put("fd", fd.text);
+            m.put("tried", tried.toString());
+            return m;
         }
-        for (String mode : new String[]{"wt", "w"}) { // jak w starszych wersjach: strumień od ContentResolver
-            OutputStream os;
-            try {
-                os = resolver.openOutputStream(uri, mode);
-            } catch (Exception e) {
-                note(tried, "strumień " + mode, describe(e));
-                continue;
+        throw new IOException("Nie udało się zapisać pliku (" + tried + ")");
+    }
+
+    private static final class FdInfo {
+        boolean readOnly;
+        boolean regular;
+        String text = "?";
+    }
+
+    /** Co dał dostawca: zwykły plik czy potok, tryb dostępu (z /proc/self/fdinfo), rozmiar i ścieżka. */
+    private static FdInfo inspect(ParcelFileDescriptor pfd) {
+        FdInfo info = new FdInfo();
+        if (pfd == null) {
+            return info;
+        }
+        StringBuilder t = new StringBuilder();
+        try {
+            StructStat st = Os.fstat(pfd.getFileDescriptor());
+            info.regular = OsConstants.S_ISREG(st.st_mode);
+            t.append(info.regular ? "plik" : OsConstants.S_ISFIFO(st.st_mode) ? "potok"
+                    : OsConstants.S_ISSOCK(st.st_mode) ? "gniazdo" : "inny");
+            if (info.regular) {
+                t.append(", ").append(st.st_size).append(" B");
             }
-            if (os == null) {
-                note(tried, "strumień " + mode, "brak strumienia");
-                continue;
-            }
-            try {
-                os.write(data);
-                os.flush();
-            } catch (Exception e) {
-                note(tried, "strumień " + mode, describe(e));
-                try {
-                    os.close();
-                } catch (Exception ignored) {
-                    // następna próba
+        } catch (Exception e) {
+            t.append("fstat ").append(describe(e));
+        }
+        int fdNum = pfd.getFd();
+        try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/fdinfo/" + fdNum))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("flags:")) {
+                    int flags = Integer.parseInt(line.substring(6).trim(), 8);
+                    int acc = flags & 3; // O_ACCMODE: 0 = tylko odczyt, 1 = zapis, 2 = odczyt+zapis
+                    info.readOnly = acc == 0;
+                    t.append(acc == 0 ? ", tylko odczyt" : acc == 1 ? ", zapis" : ", odczyt+zapis");
+                    break;
                 }
-                continue;
             }
-            os.close();
-            return writeResult(data.length, "strumień " + mode, false, tried);
+        } catch (Exception e) {
+            t.append(", tryb ?");
         }
-        throw new IOException("Nie udało się zapisać pliku w żadnym trybie (" + tried + ")");
+        try {
+            String path = Os.readlink("/proc/self/fd/" + fdNum);
+            if (path.length() > 90) {
+                path = "…" + path.substring(path.length() - 90);
+            }
+            t.append(", ").append(path);
+        } catch (Exception ignored) {
+            // ścieżka niedostępna
+        }
+        info.text = t.toString();
+        return info;
+    }
+
+    private static void closeQuietly(AssetFileDescriptor afd) {
+        try {
+            afd.close();
+        } catch (Exception ignored) {
+            // nic
+        }
     }
 
     private static void note(StringBuilder tried, String mode, String what) {
@@ -349,23 +405,7 @@ public class FletSafPlugin implements FlutterPlugin, MethodChannel.MethodCallHan
         tried.append(mode).append(": ").append(what);
     }
 
-    private static Map<String, Object> writeResult(int size, String mode, boolean truncated, StringBuilder tried) {
-        Map<String, Object> m = new HashMap<>();
-        m.put("size", size);
-        m.put("mode", mode);
-        m.put("truncated", truncated);
-        m.put("tried", tried.toString());
-        return m;
-    }
-
     private byte[] readBytes(Uri uri) throws IOException {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            try { // prośba do dostawcy (np. aplikacji dysku) o świeżą wersję pliku — jak „pociągnij, by odświeżyć”
-                context.getContentResolver().refresh(uri, null, null);
-            } catch (Exception ignored) {
-                // dostawca bez odświeżania — odczyt tego, co ma
-            }
-        }
         InputStream is = context.getContentResolver().openInputStream(uri);
         if (is == null) {
             throw new IOException("Nie można otworzyć pliku do odczytu.");

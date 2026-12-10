@@ -43,6 +43,8 @@ def _write_note(result: Any) -> str:
     if not isinstance(result, dict):
         return ""
     out = f", tryb {result.get('mode')}" if result.get("mode") else ""
+    if result.get("fd"):
+        out += f" [{result['fd']}]"
     if result.get("truncated"):
         out += ", obcięto starą końcówkę"
     if result.get("tried"):
@@ -212,8 +214,8 @@ class SavedFiles:
         if writable and existing and info.get("can_write") is False:
             await self._release(info.get("uri"))
             diag.log(self.store, f"{role}: brak prawa zapisu od dostawcy — odrzucono")
-            raise FilesError("Ten plik nie pozwala na zapis z innej aplikacji. OneDrive: w aplikacji OneDrive ustaw "
-                             "folder MatrixFinance „Zawsze zachowuj na tym urządzeniu” i spróbuj ponownie; albo wybierz inny dysk.")
+            raise FilesError("Ten plik nie pozwala na zapis z innej aplikacji. Utwórz go ponownie („Utwórz plik”) "
+                             "albo wybierz inny dysk.")
         old = self.uri(role)
         if old and old != info.get("uri"):
             await self._release(old)
@@ -257,8 +259,14 @@ class SavedFiles:
         uri = self.uri(role)
         how = ""
         try:
-            how = _write_note(await self.saf.write(uri, data))
-            back = await self.saf.read(uri)  # odczyt kontrolny — czy dostawca zapisał dokładnie to
+            result = await self.saf.write(uri, data)
+            how = _write_note(result)
+            if isinstance(result, dict) and result.get("regular"):
+                # zwykły plik: rozszerzenie samo obcięło go do długości danych — odczyt kontrolny niepotrzebny
+                # (bez dodatkowego otwierania pliku zaraz po zapisie, jak w 1.8.1)
+                back = data
+            else:
+                back = await self.saf.read(uri)  # odczyt kontrolny — czy dostawca zapisał dokładnie to
             if back != data and len(back) > len(data) and back[:len(data)] == data:
                 # Dostawca nie obciął pliku (np. OneDrive): na końcu została reszta starej treści. Dopełnienie
                 # spacjami do tej samej długości — deszyfrowanie (base64) pomija spacje, więc plik jest poprawny
@@ -295,7 +303,11 @@ class SavedFiles:
     def _fail(self, role: str, e: Exception, what: str = "") -> None:
         diag.log(self.store, f"{role}: BŁĄD {what} — {e.__class__.__name__}: {e}")
         text = str(e)
-        if "Security" in text or "Permission" in text or "FileNotFound" in text or "not found" in text.lower():
+        if "TYLKO DO ODCZYTU" in text or "EBADF" in text:
+            again = "„Utwórz plik zmian ponownie”" if role == OPS else "„Zmień miejsce”"
+            hint = (f"aplikacja dysku (np. OneDrive) dała plik tylko do odczytu — dotknij {again}; szczegóły: "
+                    "Ustawienia › Diagnostyka")
+        elif "Security" in text or "Permission" in text or "FileNotFound" in text or "not found" in text.lower():
             hint = "brak dostępu do pliku (przeniesiony, usunięty albo uprawnienie wygasło) — wybierz go ponownie"
         else:
             hint = text or e.__class__.__name__
@@ -460,7 +472,7 @@ class SavedFiles:
                 parts.append(f"{int(info['size']) / 1024:.1f} KB")
             rights = "odczyt ✓" if info.get("can_read", True) else "odczyt ✗"
             if role != SNAPSHOT:
-                rights += ", zapis ✓" if info.get("can_write", True) else ", zapis ✗ (OneDrive: folder „Zawsze zachowuj na tym urządzeniu”)"
+                rights += ", zapis ✓" if info.get("can_write", True) else ", zapis ✗ (utwórz plik ponownie)"
             parts.append(rights)
             out.append(" · ".join(parts))
         if not self.store.is_solo:

@@ -1,5 +1,13 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.8.4 — zapis do OneDrive jak w 1.8.1:**
+* Zapis pliku zmian znów najpierw dokładnie tak jak w 1.8.1 (wtedy z OneDrive działał), z obcięciem starej
+  końcówki. Bez prośby o odświeżenie pliku przed odczytem i bez dodatkowego otwierania pliku zaraz po zapisie
+  (zmiany wprowadzone w 1.8.2).
+* Diagnostyka pokazuje, co dokładnie dała aplikacja dysku: zwykły plik czy potok, tylko do odczytu czy do zapisu.
+* Czytelny komunikat zamiast długiego błędu i przycisk **„Utwórz plik zmian ponownie”**.
+* Wycofana wskazówka „Zawsze zachowuj na tym urządzeniu” dla OneDrive — może powodować pliki tylko do odczytu.
+
 **Nowe w 1.8.3 — poprawka zapisu w OneDrive:**
 * Naprawiony błąd z 1.8.2: „write failed: EBADF (Bad file descriptor)” przy zapisie pliku zmian w OneDrive.
   OneDrive dla części trybów otwarcia daje plik tylko do odczytu — teraz każdy tryb jest sprawdzany prawdziwym
