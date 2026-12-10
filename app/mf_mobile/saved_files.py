@@ -28,6 +28,23 @@ ROLES = (BACKUP, OPS, SNAPSHOT)
 SET_AUTO = "local_files_auto"
 SET_LAST = "local_files_last"
 SET_SNAPSHOT_DIGEST = "local_files_snapshot_digest"
+SET_SEND = "local_files_send"  # "share": zmiany z telefonu wysyłane przez Udostępnij (dysk tylko do odczytu)
+# Dostawcy, którzy dają innym aplikacjom pliki tylko do odczytu: nowy dostawca aplikacji OneDrive (pliki z pamięci
+# podręcznej „streamcache”, każdy tryb zapisu → plik tylko do odczytu). Stary dostawca OneDrive
+# (com.microsoft.skydrive.content.StorageAccessProvider) pozwalał na zapis.
+READ_ONLY_PROVIDERS = ("com.microsoft.skydrive.documents",)
+
+
+def read_only_provider(authority: str) -> bool:
+    return (authority or "") in READ_ONLY_PROVIDERS
+
+
+def send_file_name() -> str:
+    """Nazwa pliku zmian wysyłanego przez Udostępnij: jednorazowa (komputer po dopisaniu przenosi go do
+    „przetworzone”), więc kolejne wysyłki nie kolidują z plikiem o tej samej nazwie w chmurze."""
+    from datetime import datetime
+
+    return f"telefon-{sync.device_id()[:6]}-{datetime.now().strftime('%Y%m%d-%H%M%S')}{sync.OPS_SUFFIX}"
 # stały plik zmian telefonu; „ (1)” dopisuje okno „Zapisz”, gdy plik o tej nazwie już jest (program 2.3.9+ go przyjmie)
 LIVE_OPS = re.compile(r"^telefon-[0-9a-f]{6}( \(\d+\))?\.mfops$")
 PROVIDERS = {
@@ -81,6 +98,7 @@ class FilesReport:
     confirmed: int = 0
     rejected: List[str] = field(default_factory=list)
     snapshot_at: str = ""
+    share: int = 0  # zmiany czekające na „Wyślij zmiany” (Udostępnij)
 
     def text(self) -> str:
         if self.backup:
@@ -88,6 +106,8 @@ class FilesReport:
         parts = []
         if self.uploaded:
             parts.append(f"zapisano zmian: {self.uploaded}")
+        if self.share:
+            parts.append(f"do wysłania przyciskiem „Wyślij zmiany”: {self.share}")
         if self.downloaded:
             parts.append(f"wczytano dane z {sync.format_stamp(self.snapshot_at)}")
             if self.confirmed:
@@ -151,8 +171,16 @@ class SavedFiles:
 
     @property
     def connected(self) -> bool:
-        """Z komputerem: oba pliki wskazane (dane z komputera + plik zmian telefonu)."""
-        return self.available and self.remembered(SNAPSHOT) and self.remembered(OPS)
+        """Z komputerem: dane z komputera wskazane, a zmiany telefonu idą do pliku zmian albo przez Udostępnij."""
+        return self.available and self.remembered(SNAPSHOT) and (self.remembered(OPS) or self.share_mode)
+
+    @property
+    def share_mode(self) -> bool:
+        """Zmiany z telefonu wysyłane przyciskiem „Wyślij zmiany” (Udostępnij), bo dysk nie pozwala na zapis."""
+        return self.store.setting(SET_SEND) == "share"
+
+    def set_share_mode(self, enabled: bool) -> None:
+        self.store.set_setting(SET_SEND, "share" if enabled else "")
 
     def place(self) -> str:
         """Miejsce synchronizacji, np. „Dysk Google” (dostawca pliku z danymi komputera)."""
@@ -304,9 +332,12 @@ class SavedFiles:
         diag.log(self.store, f"{role}: BŁĄD {what} — {e.__class__.__name__}: {e}")
         text = str(e)
         if "TYLKO DO ODCZYTU" in text or "EBADF" in text:
-            again = "„Utwórz plik zmian ponownie”" if role == OPS else "„Zmień miejsce”"
-            hint = (f"aplikacja dysku (np. OneDrive) dała plik tylko do odczytu — dotknij {again}; szczegóły: "
-                    "Ustawienia › Diagnostyka")
+            if role == OPS:
+                hint = ("aplikacja dysku (np. OneDrive) dała plik tylko do odczytu — dotknij „Utwórz plik zmian "
+                        "ponownie”; szczegóły: Ustawienia › Diagnostyka")
+            else:
+                hint = ("aplikacja dysku (np. OneDrive) daje pliki tylko do odczytu — automatyczna kopia tam nie "
+                        "zadziała: „Zmień miejsce” na Dysk Google albo Inne miejsce")
         elif "Security" in text or "Permission" in text or "FileNotFound" in text or "not found" in text.lower():
             hint = "brak dostępu do pliku (przeniesiony, usunięty albo uprawnienie wygasło) — wybierz go ponownie"
         else:
@@ -348,11 +379,22 @@ class SavedFiles:
                 try:
                     await self.write(OPS, data)
                 except FilesError as e:  # nieudany zapis nie blokuje odczytu danych z komputera
-                    write_error = e
+                    if "tylko do odczytu" in str(e):
+                        # dysk daje pliki tylko do odczytu (np. nowa aplikacja OneDrive) — zapis nigdy się nie uda:
+                        # od teraz zmiany idą przyciskiem „Wyślij zmiany” (Udostępnij), odczyt dalej sam
+                        diag.log(store, "plik zmian: dysk daje pliki tylko do odczytu — zmiany z telefonu wysyłane "
+                                        "przez Udostępnij (przycisk „Wyślij zmiany”)")
+                        self.forget(OPS)
+                        self.set_share_mode(True)
+                        report.share = len(pending)
+                    else:
+                        write_error = e
                 else:
                     if pending:
                         store.mark_sent()
                     report.uploaded = len(pending)
+            if self.share_mode and pending:
+                report.share = len(pending)
             if not upload_only and self.remembered(SNAPSHOT):
                 await self._pull(store, report, force)
             if write_error is not None:
@@ -421,7 +463,8 @@ class SavedFiles:
         for role in self.roles_for_mode():
             title = {BACKUP: "Kopia", OPS: "Plik zmian telefonu", SNAPSHOT: "Dane z komputera"}[role]
             if not self.remembered(role):
-                out.append(f"{title}: nie wskazano.")
+                out.append(f"{title}: wysyłany przyciskiem „Wyślij zmiany” (dysk tylko do odczytu)."
+                           if role == OPS and self.share_mode else f"{title}: nie wskazano.")
                 continue
             try:
                 info = await self.saf.info(self.uri(role))

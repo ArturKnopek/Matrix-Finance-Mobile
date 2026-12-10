@@ -18,7 +18,7 @@ from typing import Any, Awaitable, Callable, List, Optional, Tuple
 import flet as ft
 
 from mf_mobile import clouds, diag
-from mf_mobile.saved_files import BACKUP, OPS, SNAPSHOT, FilesError
+from mf_mobile.saved_files import BACKUP, OPS, SNAPSHOT, FilesError, read_only_provider, send_file_name
 from mf_mobile.ui import bold, txt
 from src.finance import sync
 
@@ -192,6 +192,16 @@ async def step1(app: Any) -> bool:
                         f"„{clouds.CLOUDS[clouds.chosen(store)].name}”) — dalej według miejsca pliku")
         clouds.set_chosen(store, kind)
     change = bool(app.view_state.pop("connect_change", False))
+    if read_only_provider(_authority(app, SNAPSHOT)):
+        # nowa aplikacja OneDrive: każdy plik tylko do odczytu — pliku zmian nie da się nadpisywać, więc bez kroku 2;
+        # dane z komputera wczytują się same, zmiany z telefonu idą przyciskiem „Wyślij zmiany” (Udostępnij)
+        diag.log(store, "łączenie: dysk daje innym aplikacjom pliki tylko do odczytu — bez pliku zmian; zmiany "
+                        "z telefonu przez „Wyślij zmiany” (Udostępnij)")
+        if files.remembered(OPS):
+            files.forget(OPS)
+        files.set_share_mode(True)
+        return await finish(app)
+    files.set_share_mode(False)
     if not change and _authority(app, OPS) == _authority(app, SNAPSHOT) and await files.usable(OPS):
         diag.log(store, "łączenie: plik zmian z poprzedniego połączenia nadal działa — bez kroku 2")
         return await finish(app)
@@ -223,12 +233,61 @@ async def finish(app: Any) -> bool:
     place = files.place() or clouds.CLOUDS[clouds.chosen(store)].name
     diag.log(store, f"łączenie: gotowe ({place}); {report.text()}")
     app.render()
+    if files.share_mode:
+        p = app.p
+        app.show(ft.AlertDialog(
+            bgcolor=p.panel, title=bold(f"Połączono ({place})", 17),
+            content=ft.Column([txt(x, 13, p.text) for x in share_help(place)], tight=True, spacing=8,
+                              scroll=ft.ScrollMode.AUTO),
+            actions=[ft.FilledButton(content="Rozumiem", on_click=lambda e: app.close(), bgcolor=p.accent,
+                                     color=p.on_accent)]))
+        return True
     if not same_place(app):
         app.toast("Uwaga: plik zmian jest w innym miejscu niż dane z komputera — komputer go nie zobaczy. "
                   "Użyj „Zmień dysk / folder”.", error=True)
     else:
         app.toast(f"Połączono ({place}). Synchronizacja działa sama: po każdej zmianie, przy otwarciu aplikacji "
                   "i co 2 minuty.")
+    return True
+
+
+def share_help(place: str) -> List[str]:
+    return [
+        "Dane z komputera wczytują się same: przy otwarciu aplikacji, po powrocie do niej i co 2 minuty.",
+        f"Aplikacja {place} w telefonie daje innym aplikacjom pliki tylko do odczytu, więc zmian z telefonu nie da "
+        "się zapisywać w chmurze automatycznie.",
+        f"Zmiany z telefonu wysyłasz przyciskiem „Wyślij zmiany” (Pulpit albo Synchronizacja): Udostępnij › "
+        f"{place} › folder MatrixFinance › Prześlij. Komputer dopisze je sam (co 2 minuty) i potwierdzi.",
+    ]
+
+
+async def send_by_share(app: Any) -> bool:
+    """„Wyślij zmiany”: plik zmian przez Udostępnij do folderu synchronizacji (dysk tylko do odczytu)."""
+    from mf_mobile import files as files_mod
+
+    store, files = app.store, app.files
+    pending = store.pending()
+    if not pending:
+        app.toast("Brak zmian do wysłania.")
+        return False
+    if len(store.password or "") < 6:
+        app.toast("Najpierw wpisz hasło synchronizacji (Synchronizacja).", error=True)
+        return False
+    place = files.place() or clouds.CLOUDS[clouds.chosen(store)].name
+    name = send_file_name()
+    try:
+        data = store.ops_file()[1]
+    except (ValueError, sync.SyncError) as e:
+        app.toast(str(e), error=True)
+        return False
+    diag.log(store, f"wysyłka zmian przez Udostępnij: {name} ({len(pending)} zm., {len(data)} B)")
+    if not await files_mod.deliver(app, name, data, title=f"Wyślij do {place} › MatrixFinance"):
+        diag.log(store, "wysyłka zmian: anulowano")
+        return False
+    store.mark_sent()
+    diag.log(store, "wysyłka zmian: przekazano do Udostępnij")
+    app.render()
+    app.toast(f"Wysłano ({len(pending)}). Komputer dopisze zmiany, gdy {place} pobierze plik — potem znikną z listy.")
     return True
 
 

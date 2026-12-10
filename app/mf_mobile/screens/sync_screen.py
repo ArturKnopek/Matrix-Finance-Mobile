@@ -33,8 +33,8 @@ def _status_card(app: Any) -> ft.Control:
                               else "Wszystkie zmiany są na komputerze", 14, p.text)]))
     sent_at = store.setting("local_ops_sent_at")
     if pending and sent_at:
-        status.append(txt(f"Plik zmian zapisany: {sync.format_stamp(sent_at)} — zmiany znikną z listy, gdy komputer "
-                          "je potwierdzi (w nowym pliku z danymi).", 12, p.muted))
+        status.append(txt(f"Zmiany wysłane: {sync.format_stamp(sent_at)} — znikną z listy, gdy komputer je "
+                          "potwierdzi (w nowym pliku z danymi).", 12, p.muted))
     return card(p, ft.Column(status, spacing=10), highlight=True)
 
 
@@ -90,7 +90,8 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
             ft.Row([ft.Icon(ft.Icons.FOLDER_SHARED_OUTLINED, color=p.accent, size=20),
                     bold(f"Folder: {place}", 15, p.text, expand=True)]),
             txt(f"Dane z komputera: {files.label(SNAPSHOT)}", 12, p.muted),
-            txt(f"Zmiany z telefonu: {files.label(OPS)}", 12, p.muted),
+            txt(f"Zmiany z telefonu: przyciskiem „Wyślij zmiany” (Udostępnij › {place} › MatrixFinance)"
+                if files.share_mode else f"Zmiany z telefonu: {files.label(OPS)}", 12, p.muted),
         ]
         if not connect.same_place(app):
             rows.append(txt("Plik zmian jest w innym miejscu niż dane z komputera — komputer go nie zobaczy. "
@@ -115,7 +116,16 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
                             "plik z komputera”.", 12, p.muted))
         if app.sync_status:
             rows.append(txt(app.sync_status, 12, p.warning if "błąd" in app.sync_status.lower() else p.muted))
-        rows.append(primary_button(p, "Synchronizuj teraz", sync_now, ft.Icons.SYNC))
+        if files.share_mode:
+            rows.append(txt(f"{place} w telefonie daje innym aplikacjom pliki tylko do odczytu — dane z komputera "
+                            "wczytują się same, a zmiany z telefonu wysyłasz przyciskiem poniżej.", 12, p.muted))
+            if pending:
+                rows.append(primary_button(p, f"Wyślij zmiany na komputer ({len(pending)})",
+                                           lambda e: app.page.run_task(connect.send_by_share, app),
+                                           ft.Icons.CLOUD_UPLOAD_OUTLINED))
+            rows.append(secondary_button(p, "Synchronizuj teraz (wczytaj dane z komputera)", sync_now, ft.Icons.SYNC))
+        else:
+            rows.append(primary_button(p, "Synchronizuj teraz", sync_now, ft.Icons.SYNC))
 
         def fresh(e: Any) -> None:
             if save_password():
@@ -176,8 +186,9 @@ def _android(app: Any, password: Any, save_password: Any) -> List[ft.Control]:
         "nowszy): Ustawienia › Synchronizacja z telefonem › przycisk dysku (Dysk Google / OneDrive / Inny folder) "
         "i hasło. Program zapisze tam plik MatrixFinance.mfsync.",
         "Na telefonie: aplikacja tego samego dysku zalogowana na to samo konto. Wpisz tu to samo hasło i wybierz "
-        "TEN SAM dysk — wskaż plik MatrixFinance.mfsync, potem plik zmian w tym samym folderze (zwykle okno "
-        "„Zapisz”; OneDrive: raz przez Udostępnij).",
+        "TEN SAM dysk — wskaż plik MatrixFinance.mfsync, potem plik zmian w tym samym folderze (okno „Zapisz”). "
+        "OneDrive (nowa aplikacja daje pliki tylko do odczytu): tylko plik z komputera, a zmiany z telefonu "
+        "wysyłasz przyciskiem „Wyślij zmiany” (Udostępnij › OneDrive › MatrixFinance › Prześlij).",
         "Gotowe: telefon zapisuje swoje zmiany po każdej zmianie, a dane z komputera wczytuje przy otwarciu "
         "aplikacji i co 2 minuty. Komputer dopisuje zmiany z telefonu co 2 minuty (i po Ctrl+Y).",
     ]

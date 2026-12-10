@@ -28,9 +28,15 @@ def build(app: Any) -> List[ft.Control]:
         out += _first_steps(app)
     pending = store.pending()
     if pending:
+        files = getattr(app, "files", None)
+        if files is not None and files.available and not app.web and files.connected and files.share_mode:
+            from mf_mobile import connect
+
+            send = lambda e: app.page.run_task(connect.send_by_share, app)  # noqa: E731 — od razu Udostępnij
+        else:
+            send = lambda e: app.open_subpage("sync")  # noqa: E731
         out.append(banner(p, ft.Icons.CLOUD_UPLOAD_OUTLINED,
-                          f"Zmiany do wysłania na komputer: {len(pending)}", p.warning, "Wyślij",
-                          lambda e: app.open_subpage("sync")))
+                          f"Zmiany do wysłania na komputer: {len(pending)}", p.warning, "Wyślij", send))
 
     left = s["left"]  # ile zostało z planu (plan z kopert − wydatki; przekroczenia zmniejszają)
     out.append(ft.Row([kpi(p, "Do wydania", money(left),

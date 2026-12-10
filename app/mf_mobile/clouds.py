@@ -39,9 +39,9 @@ CLOUDS = {
                   pc="„Dysk Google na komputer”, folder np. G:\\Mój dysk\\MatrixFinance"),
     ONEDRIVE: Cloud(ONEDRIVE, "OneDrive", ft.Icons.CLOUD_OUTLINED,
                     "menu (trzy kreski) › OneDrive › folder MatrixFinance",
-                    tip="Aplikacja OneDrive musi być zainstalowana i zalogowana na to samo konto co komputer. "
-                        "Nie włączaj dla folderu MatrixFinance „Zawsze zachowuj na tym urządzeniu” — wtedy OneDrive "
-                        "może dawać pliki innym aplikacjom tylko do odczytu.",
+                    tip="Aplikacja OneDrive musi być zainstalowana i zalogowana na to samo konto co komputer. Nowa "
+                        "aplikacja OneDrive daje innym aplikacjom pliki tylko do odczytu — wtedy dane z komputera "
+                        "wczytują się same, a zmiany z telefonu wysyłasz przyciskiem „Wyślij zmiany”.",
                     can_create=False, pc="OneDrive, folder np. C:\\Users\\…\\OneDrive\\MatrixFinance"),
     OTHER: Cloud(OTHER, "Inne miejsce", ft.Icons.FOLDER_OUTLINED,
                  "menu (trzy kreski) › wybierz miejsce (Dropbox, pamięć telefonu, karta SD…) › folder MatrixFinance",

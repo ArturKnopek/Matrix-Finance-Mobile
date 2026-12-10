@@ -69,9 +69,12 @@ Telefon i komputer używają **tego samego folderu w chmurze**: **Dysk Google**,
 3. Gotowe — widać **„Folder: Dysk Google / OneDrive / …”**, przycisk **„Synchronizuj teraz”** i przełącznik
    **„Automatycznie”**: telefon zapisuje swoje zmiany chwilę po każdej zmianie i przy wyjściu z aplikacji, a dane z
    komputera wczytuje przy otwarciu, po powrocie do aplikacji i co 2 minuty. *Zmień dysk / folder* / *Rozłącz* — gdy
-   trzeba. OneDrive: **nie** włączaj dla folderu MatrixFinance „Zawsze zachowuj na tym urządzeniu” (OneDrive może
-   wtedy dawać pliki innym aplikacjom tylko do odczytu). Gdy zapis pliku zmian się nie udaje — **„Utwórz plik zmian
-   ponownie”** na ekranie Synchronizacja.
+   trzeba.
+   **OneDrive:** nowa aplikacja OneDrive (dostawca `com.microsoft.skydrive.documents`) daje innym aplikacjom pliki
+   **tylko do odczytu**. Wtedy telefon wskazuje tylko `MatrixFinance.mfsync` (dane z komputera wczytują się same),
+   a zmiany z telefonu wysyłasz przyciskiem **„Wyślij zmiany”** (Pulpit albo Synchronizacja): Udostępnij › OneDrive ›
+   MatrixFinance › Prześlij. Komputer dopisuje taki plik i przenosi go do „przetworzone”. Aplikacja przełącza się na
+   ten sposób sama, gdy dysk odrzuci zapis.
 4. **Telefon pokazuje starsze dane niż zapisał komputer?** Telefon czyta plik przez aplikację dysku, a ta (zwłaszcza
    OneDrive) potrafi przez jakiś czas podawać starą wersję. Na ekranie Synchronizacja widać **„Plik z komputera w
    telefonie: zmieniony …”** — gdy ta godzina jest wcześniejsza niż zapis na komputerze, dotknij **„Pobierz świeży plik

@@ -1,5 +1,16 @@
 ## Matrix Finance Mobile — Android
 
+**Nowe w 1.8.5 — OneDrive: dane z komputera same, zmiany z telefonu przyciskiem „Wyślij zmiany”:**
+* Nowa aplikacja OneDrive na Androidzie (dostawca `com.microsoft.skydrive.documents`) daje innym aplikacjom każdy
+  plik **tylko do odczytu** (kopia z pamięci podręcznej) — zapis pliku zmian nie może się udać, niezależnie od
+  sposobu. Do 4 grudnia OneDrive używał starego dostawcy, który pozwalał na zapis.
+* Teraz z OneDrive: łączenie to tylko wskazanie `MatrixFinance.mfsync` (bez kroku z plikiem zmian); dane z komputera
+  wczytują się same; zmiany z telefonu — przycisk **„Wyślij zmiany”** (Pulpit od razu otwiera Udostępnij, albo
+  Synchronizacja): Udostępnij › OneDrive › MatrixFinance › Prześlij. Plik ma jednorazową nazwę, komputer go dopisuje
+  i przenosi do „przetworzone” (program na komputer bez zmian).
+* Istniejące połączenie przełącza się samo, gdy dysk odrzuci zapis (zamiast czerwonego błędu).
+* Dysk Google / inne miejsca — bez zmian (plik zmian zapisywany automatycznie).
+
 **Nowe w 1.8.4 — zapis do OneDrive jak w 1.8.1:**
 * Zapis pliku zmian znów najpierw dokładnie tak jak w 1.8.1 (wtedy z OneDrive działał), z obcięciem starej
   końcówki. Bez prośby o odświeżenie pliku przed odczytem i bez dodatkowego otwierania pliku zaraz po zapisie

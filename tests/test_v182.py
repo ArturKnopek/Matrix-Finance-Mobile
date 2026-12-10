@@ -111,7 +111,7 @@ def test_old_cloud_copy_is_visible_and_fresh_pick_reads_again(monkeypatch, pc_fo
     assert stamp
     texts = "\n".join(_texts(sync_screen.build(app)))
     assert f"zmieniony {stamp}" in texts and "Pobierz świeży plik z komputera" in texts
-    assert "Nie włączaj dla folderu MatrixFinance" in texts  # wskazówka dla OneDrive
+    assert "Nowa aplikacja OneDrive" in texts  # wskazówka dla OneDrive
     assert stamp in "\n".join(diag.entries(app.store)) and "plik zmieniony (wg dostawcy)" in diag.report(app)
     # komputer zapisał nową wersję; „Pobierz świeży plik” → okno „Otwórz” → ten sam plik → odczyt
     _pc_sync(pc, folder)

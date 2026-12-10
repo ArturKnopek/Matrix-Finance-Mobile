@@ -22,6 +22,8 @@ class FakeSaf:
         self.modified: dict = {}  # uri -> czas zmiany (ms) podawany przez dostawcę
         self.write_result = None  # opis zapisu jak z rozszerzenia (słownik) zamiast liczby bajtów
         self.fail_write_for = ""  # fragment adresu, dla którego zapis się nie udaje (np. plik zmian)
+        self.fail_write_text = ("PlatformException(write_failed, IOException: Nie udało się zapisać pliku (wt: dostawca "
+                                "dał plik TYLKO DO ODCZYTU (plik, 308 B, tylko odczyt)))")
 
     @staticmethod
     def uri_for(name: str) -> str:
@@ -57,7 +59,7 @@ class FakeSaf:
         if self.fail:
             raise RuntimeError(self.fail)
         if self.fail_write_for and self.fail_write_for in uri:
-            raise RuntimeError("PlatformException(write_failed, IOException: write failed: EBADF (Bad file descriptor))")
+            raise RuntimeError(self.fail_write_text)
         old = self.files.get(uri, b"")
         data = bytes(data)
         self.files[uri] = data if self.truncate else data + old[len(data):]
